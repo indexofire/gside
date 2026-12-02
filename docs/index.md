@@ -22,7 +22,7 @@ lives in the [gmeta](https://github.com/indexofire/gmeta) tool.
 ## What gside does
 
 ```text
-assembled contigs ── marker / panel / mash / sourmash / GTDB-Tk ── verdict
+assembled contigs ── marker / ani / mash / sourmash / GTDB-Tk ── verdict
 FASTQ reads ──────── marker screening / mash / sourmash ───── species call
 assembled contigs ── CheckM2 + GTDB-Tk ─────────────────────────── assembly QC
 ```
@@ -52,10 +52,10 @@ are installed separately. Community (metagenomic) profiling lives in the
 from gside.api import identify_by_ani, identify_multigene
 
 marker = identify_multigene("contigs.fna", threads=4)
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
 
 print(marker.species, marker.confidence)
-print(panel.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["species"])
 ```
 
 The full function/result table is in the [Python API](usage/python-api.md).
@@ -96,7 +96,7 @@ src/gside/
   cli.py                 Click CLI
   analysis/              identification engines
   engine/                backends + gseek bridge
-  db.py                  database tiers and downloads
+  db.py                  database layers and downloads
   mcp.py                 MCP server
 docs/                    English/Chinese documentation
 data/db/D1_marker/       bundled marker database

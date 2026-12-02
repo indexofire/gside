@@ -6,6 +6,40 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Unified database vocabulary.** Every scan layer now uses the same name as
+  its tier directory and its `db setup` target: `marker` (D1_marker), `ani`
+  (D2_ani), `mash` (D3_mash), `sourmash` (D4_sourmash), `gtdbtk` (D5_gtdbtk).
+  The old `mini` / `panel` / `mash_refseq` setup spellings remain accepted as
+  compatibility inputs but are no longer advertised or accepted as CLI tier
+  choices. `all` is documented as a convenience group (`ani` + `mash`), not a
+  layer.
+- **`db setup` result keys and `db status` rows use layer names** (`marker`,
+  `ani`, `mash`, `sourmash`, `gtdbtk`) instead of component names such as
+  `D2_ani`. Directory layout is unchanged.
+- **ANI/mash/sourmash result provenance uses the database directory name**
+  (`default` or the selected named database) instead of the tier name
+  (`D2_ani` / `D3_mash`).
+- CLI row output columns renamed from `panel_*` / `mash_refseq_*` to
+  `ani_*` / `mash_*`.
+
+### Added
+
+- **D5_gtdbtk layer with named databases.** `gside db setup --tier gtdbtk`
+  registers external GTDB-Tk data as `D5_gtdbtk/default` (a symlink; optional
+  `--source`, otherwise `GTDBTK_DATA_PATH`). Named releases can coexist
+  (`D5_gtdbtk/r232`, `D5_gtdbtk/r226`) and are selectable with
+  `-d gtdbtk:NAME`. Multiple selected GTDB-Tk releases all run; the
+  highest-confidence call wins and `databases` records every release.
+- `gtdbtk_data_dir()` validates a D5 entry that is a symlink to GTDB-Tk data or
+  a `metadata.yaml` pointer with `data_path`.
+
+### Fixed
+
+- `db setup marker` now seeds `D1_marker` into a fresh root even when the wheel
+  bundle makes the layer look ready.
+
 ## [0.2.5] - 2026-11-26
 
 ### Added

@@ -5,11 +5,13 @@ Download paths (in priority order):
   2. Zenodo: community mash sketch (~179MB)
   3. Build from manifest: download genomes from NCBI + build skani sketch
 
-Tiers:
-  mini     marker rules + sequences (ships with repo)
-  panel    curated reference panel (skani sketch)
-  mash     RefSeq MinHash sketch
-  all      panel + mash
+Layers (D1..D5, matching the scan modes):
+  marker    marker rules + sequences (ships with the package)
+  ani       curated reference panel (skani sketch)
+  mash      RefSeq MinHash sketch
+  sourmash  GTDB gather database
+  gtdbtk    external GTDB-Tk reference data (registered by symlink)
+  all       ani + mash (convenience group for the sketch downloads)
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
-from .config import BUNDLED_DB_ROOT, SPECIES_DB_DIR, db_root_source, which
+from .config import BUNDLED_DB_ROOT, GTDB_DB, SPECIES_DB_DIR, db_root_source, which
 
 _MANIFEST_DIR = SPECIES_DB_DIR / "D2_ani" / "manifests"
 
@@ -55,12 +57,12 @@ SOURMASH_FARM_BASE = "https://farm.cse.ucdavis.edu/~ctbrown/sourmash-db/gtdb-rs2
 SOURMASH_SIG_URL = f"{SOURMASH_FARM_BASE}/gtdb-rs226-reps.k31.sig.zip"
 SOURMASH_LINEAGES_URL = f"{SOURMASH_FARM_BASE}/gtdb-rs226-reps.lineages.csv"
 _TIERS: dict[str, dict[str, Any]] = {
-    "mini": {
+    "marker": {
         "description": "Marker rules + sequences (bundled)",
         "size": "~1MB",
         "items": ["D1_marker"],
     },
-    "panel": {
+    "ani": {
         "description": "Curated reference panel for ANI (skani)",
         "size": "~130MB sketch / ~1GB genomes",
         "items": ["D2_ani"],
@@ -75,29 +77,39 @@ _TIERS: dict[str, dict[str, Any]] = {
         "size": "~3.9GB",
         "items": ["D4_sourmash"],
     },
+    "gtdbtk": {
+        "description": (
+            "External GTDB-Tk reference data (register with --source or GTDBTK_DATA_PATH)"
+        ),
+        "size": "~98GB (external)",
+        "items": ["D5_gtdbtk"],
+        "help_url": "https://ecogenomics.github.io/GTDBTk/",
+    },
     "all": {
-        "description": "panel + mash",
+        "description": "ani + mash (convenience group; excludes sourmash and gtdbtk)",
         "size": "~310MB sketches",
         "items": ["D2_ani", "D3_mash"],
     },
 }
 
-# Which query kinds each component's engine accepts (documented in `db status`
-# and `db list` so users can see FASTA-only tiers before choosing a mode).
-_COMPONENT_INPUTS: dict[str, str] = {
-    "D1_marker": "FASTA/FASTQ",
-    "D2_ani": "FASTA",
-    "D3_mash": "FASTA/FASTQ",
-    "D4_sourmash": "FASTA/FASTQ",
-}
-
+# Which query kinds each layer's engine accepts (documented in `db status`
+# and `db list` so users can see FASTA-only layers before choosing a mode).
 _TIER_INPUTS: dict[str, str] = {
-    "mini": "FASTA/FASTQ",
-    "panel": "FASTA",
+    "marker": "FASTA/FASTQ",
+    "ani": "FASTA",
     "mash": "FASTA/FASTQ",
     "sourmash": "FASTA/FASTQ",
+    "gtdbtk": "FASTA",
     "all": "FASTA/FASTQ",
 }
+
+# Legacy setup spellings accepted by `db setup` and normalized to layers.
+_LEGACY_TIER_NAMES: dict[str, str] = {
+    "mini": "marker",
+    "panel": "ani",
+    "mash_refseq": "mash",
+}
+
 
 _DOWNLOAD_TIMEOUT = 3600
 _CHUNK = 1024 * 1024
@@ -116,25 +128,28 @@ def _is_setup_error(message: str) -> bool:
 
 
 _COMPONENTS: dict[str, tuple[str, str, list[list[tuple[str, Callable[[Path], bool]]]]]] = {
-    "D1_marker": ("mini", "D1_marker", [[("default/markers.fasta", Path.exists)]]),
-    "D2_ani": (
-        "panel",
+    "marker": ("marker", "D1_marker", [[("default/markers.fasta", Path.exists)]]),
+    "ani": (
+        "ani",
         "D2_ani",
         [
             [("default/panel.sketch/sketches.db", Path.exists)],
             [("default/panel.sketch", Path.is_file)],
         ],
     ),
-    "D3_mash": (
+    "mash": (
         "mash",
         "D3_mash",
         [[("default/mash.msh", Path.exists)], [("default/payload.bin", Path.exists)]],
     ),
-    "D4_sourmash": (
+    "sourmash": (
         "sourmash",
         "D4_sourmash",
         [[("default/gtdb-reps-k31.zip", Path.exists), ("default/lineages.csv", Path.exists)]],
     ),
+    # GTDB-Tk entries point at external reference data; readiness is decided
+    # by the D5 layout validator instead of fixed files.
+    "gtdbtk": ("gtdbtk", "D5_gtdbtk", []),
 }
 
 
@@ -179,29 +194,37 @@ def ensure_marker_seed(root: Path | str | None = None) -> list[str]:
     return materialized
 
 
-def _component_ready(component: str) -> bool:
+def _component_ready(component: str, *, bundled: bool = True) -> bool:
     _, dir_name, groups = _COMPONENTS[component]
+    if component == "gtdbtk":
+        from gside.db_registry import layout_valid
+
+        return layout_valid("gtdbtk", SPECIES_DB_DIR / dir_name / "default")
 
     def any_group(base: Path) -> bool:
         return any(all(pred(base / rel) for rel, pred in group) for group in groups)
 
     if any_group(SPECIES_DB_DIR / dir_name):
         return True
-    # The marker tier also ships inside the wheel: a fresh install whose root
+    # The marker layer also ships inside the wheel: a fresh install whose root
     # has not been seeded yet can still serve it from the bundled copy.
-    return component == "D1_marker" and any_group(BUNDLED_DB_ROOT / dir_name)
+    return bundled and component == "marker" and any_group(BUNDLED_DB_ROOT / dir_name)
 
 
-def _check_panel() -> bool:
-    return _component_ready("D2_ani")
+def _check_ani() -> bool:
+    return _component_ready("ani")
 
 
 def _check_mash() -> bool:
-    return _component_ready("D3_mash")
+    return _component_ready("mash")
 
 
 def _check_sourmash() -> bool:
-    return _component_ready("D4_sourmash")
+    return _component_ready("sourmash")
+
+
+def _check_gtdbtk() -> bool:
+    return _component_ready("gtdbtk")
 
 
 def db_status() -> dict[str, dict[str, Any]]:
@@ -209,32 +232,45 @@ def db_status() -> dict[str, dict[str, Any]]:
         component: {
             "ready": _component_ready(component),
             "path": str(SPECIES_DB_DIR / dir_name / "default"),
-            "tier": tier,
-            "inputs": _COMPONENT_INPUTS[component],
+            "layer": tier,
+            "inputs": _TIER_INPUTS[component],
         }
         for component, (tier, dir_name, _probes) in _COMPONENTS.items()
     }
 
 
-def db_setup(tier: str = "panel", source: str = "") -> dict[str, str]:
+def _canonical_tier(tier: str) -> str:
+    """Normalize a setup target: legacy names → canonical layer names."""
+    name = tier.strip()
+    return _LEGACY_TIER_NAMES.get(name, name)
+
+
+def db_setup(tier: str = "ani", source: str = "") -> dict[str, str]:
+    """Install/register one layer's default database (legacy tier names normalize)."""
+    tier = _canonical_tier(tier)
     if tier not in _TIERS:
-        raise ValueError(f"unknown tier {tier!r}; expected one of {sorted(_TIERS)}")
+        raise ValueError(f"unknown layer {tier!r}; expected one of {sorted(_TIERS)}")
 
     # Installers are resolved by name at call time on purpose: tests monkeypatch
     # the module-level downloaders, so they must not be captured in a table.
     results: dict[str, str] = {}
-    if tier == "mini":
-        seeded = ensure_marker_seed()
-        if seeded:
-            results["D1_marker"] = f"materialized from bundled wheel data: {', '.join(seeded)}"
-    if tier in ("panel", "all"):
-        results["D2_ani"] = _setup_component("D2_ani", _install_panel, source)
+    if tier == "marker":
+        if _component_ready("marker", bundled=False):
+            results["marker"] = "already ready"
+        else:
+            seeded = ensure_marker_seed()
+            if seeded:
+                results["marker"] = f"materialized from bundled wheel data: {', '.join(seeded)}"
+            else:
+                results["marker"] = "ERROR: bundled marker database is not available"
+    if tier in ("ani", "all"):
+        results["ani"] = _setup_component("ani", _install_panel, source)
     if tier in ("mash", "all"):
-        results["D3_mash"] = _setup_component("D3_mash", _download_mash_zenodo, source)
+        results["mash"] = _setup_component("mash", _download_mash_zenodo, source)
     if tier == "sourmash":
-        results["D4_sourmash"] = _setup_component("D4_sourmash", _download_sourmash_farm, source)
-    if not results:
-        results["info"] = "mini tier ships with repo"
+        results["sourmash"] = _setup_component("sourmash", _download_sourmash_farm, source)
+    if tier == "gtdbtk":
+        results["gtdbtk"] = _setup_gtdbtk(source)
     return results
 
 
@@ -250,6 +286,55 @@ def _setup_component(component: str, install: Callable[[Path], str], source: str
     ensure_db_root()
     dst.mkdir(parents=True, exist_ok=True)
     return install(dst)
+
+
+def _gtdbtk_source(source: str) -> Path | None:
+    """Resolve a ``--source`` value to GTDB-Tk reference data or a D5 entry."""
+    from gside.db_registry import gtdbtk_data_dir
+
+    root = Path(source).expanduser()
+    candidates = (
+        root,
+        root / "default",
+        root / "D5_gtdbtk" / "default",
+        root / "D5_gtdbtk",
+    )
+    for candidate in candidates:
+        if candidate.is_dir() and gtdbtk_data_dir(candidate) is not None:
+            return candidate.resolve()
+    return None
+
+
+def _setup_gtdbtk(source: str = "") -> str:
+    """Register external GTDB-Tk data as ``D5_gtdbtk/default`` (symlink)."""
+    if _component_ready("gtdbtk"):
+        return "already ready"
+
+    if source:
+        resolved = _gtdbtk_source(source)
+        if resolved is None:
+            return (
+                f"ERROR: {source} is not GTDB-Tk reference data"
+                " (expected taxonomy/ plus markers/ or pplacer/, or a D5 entry)"
+            )
+    elif GTDB_DB is not None and Path(GTDB_DB).expanduser().is_dir():
+        resolved = Path(GTDB_DB).expanduser().resolve()
+    else:
+        return (
+            "ERROR: GTDB-Tk data is external; set GTDBTK_DATA_PATH (or GTDBDB),"
+            " or pass --source <gtdbtk-data-dir>"
+        )
+
+    target = SPECIES_DB_DIR / "D5_gtdbtk" / "default"
+    if target.exists() or target.is_symlink():
+        return f"ERROR: {target} already exists but is not a valid gtdbtk database"
+    ensure_db_root()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.symlink_to(resolved, target_is_directory=True)
+    except OSError as exc:
+        return f"ERROR: could not link {target} -> {resolved}: {exc}"
+    return f"linked {target} -> {resolved}"
 
 
 def _install_panel(dst: Path) -> str:
@@ -381,7 +466,7 @@ def _try_download_panel_release(dst: Path) -> str | None:
             archive.unlink(missing_ok=True)
             return f"ERROR: unsafe or corrupt archive: {e}"
         archive.unlink(missing_ok=True)
-        if _check_panel():
+        if _check_ani():
             return "downloaded from GitHub Release (pre-built sketch)"
         return "ERROR: downloaded archive did not contain valid panel.sketch"
     except Exception as e:
@@ -567,16 +652,13 @@ def _check_format(fmt: str) -> None:
         raise ValueError(f"unknown format {fmt!r}; expected 'table', 'tsv', 'csv', or 'json'")
 
 
-_MODE_TO_TIER = {"marker": "mini", "ani": "panel", "mash": "mash", "sourmash": "sourmash"}
-
-
 def _database_rows() -> list[tuple[str, str, str, str, str]]:
     """(mode, database, ready, inputs, path) rows — the view ``-d`` selects."""
     from gside.db_registry import enumerate_databases
 
     rows: list[tuple[str, str, str, str, str]] = []
     for mode, choices in enumerate_databases(root=SPECIES_DB_DIR).items():
-        inputs = _TIER_INPUTS[_MODE_TO_TIER[mode]]
+        inputs = _TIER_INPUTS[mode]
         for choice in choices:
             rows.append(
                 (
@@ -595,7 +677,7 @@ def format_databases(fmt: str) -> str:
 
     Every row is a database ``-d [MODE:]NAME`` can select: the default tier
     database plus the named databases under ``data/db/<family>/``. The JSON
-    view additionally carries the installable ``tiers`` (``db setup``) so
+    view additionally carries the installable ``layers`` (``db setup``) so
     machine consumers keep sizes and descriptions. Rendering also
     materializes the wheel-bundled marker seed so readiness is truthful on a
     fresh install.
@@ -620,14 +702,14 @@ def format_databases(fmt: str) -> str:
         ("MODE", "DATABASE", "READY", "INPUTS", "PATH"),
         rows,
         caption=(
-            "Select with: gside scan -d [MODE:]NAME · install default tiers with:"
-            " gside db setup --tier <tier>"
+            "Select with: gside scan -d [MODE:]NAME · install default layers with:"
+            " gside db setup --tier <layer>"
         ),
     )
 
 
 def _databases_payload() -> dict[str, Any]:
-    """The JSON document behind ``db list``/``db status`` (modes + tiers)."""
+    """The JSON document behind ``db list``/``db status`` (modes + layers)."""
     from gside.db_registry import DEFAULT_NAME, enumerate_databases
 
     modes: dict[str, list[dict[str, Any]]] = {}
@@ -641,8 +723,8 @@ def _databases_payload() -> dict[str, Any]:
             }
             for c in choices
         ]
-    tiers = {name: {**info, "inputs": _TIER_INPUTS[name]} for name, info in _TIERS.items()}
-    return {"modes": modes, "tiers": tiers}
+    layers = {name: {**info, "inputs": _TIER_INPUTS[name]} for name, info in _TIERS.items()}
+    return {"modes": modes, "layers": layers}
 
 
 def format_status(fmt: str) -> str:
@@ -703,7 +785,7 @@ def run_db_command(args: list[str]) -> int:
 
     sub = args[0]
     if sub == "setup":
-        tier = "panel"
+        tier = "ani"
         source = ""
         i = 1
         while i < len(args):

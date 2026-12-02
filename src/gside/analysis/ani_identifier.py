@@ -1,4 +1,4 @@
-"""ANI-based species identification (species-id plan A: panel / mash_refseq)."""
+"""ANI-based species identification (layer 2: ani / mash)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from gside.analysis.read_screening import is_fastq
 from gside.analysis.species_name import apply_species_name
 from gside.engine.backends.skani import AniHit
 
-_DB_BY_MODE = {
+_TIER_BY_MODE = {
     "ani": "D2_ani",
     "mash": "D3_mash",
 }
@@ -240,7 +240,7 @@ def _mash_result(
     taxa: dict[str, str],
     threads: int,
 ) -> dict[str, Any]:
-    """mash_refseq: nearest RefSeq sketch by MinHash identity."""
+    """mash: nearest RefSeq sketch by MinHash identity."""
     return _mash_result_from_rows(_mash_rows(base, contigs, threads), taxa)
 
 
@@ -275,12 +275,12 @@ def _panel_result(
     taxa: dict[str, str],
     threads: int,
 ) -> dict[str, Any]:
-    """panel: skani ANI against the curated reference panel."""
+    """ani: skani ANI against the curated reference panel."""
     return _panel_result_from_hits(_panel_hits(base, contigs, threads), taxa)
 
 
 def _panel_result_from_hits(hits: list[AniHit], taxa: dict[str, str]) -> dict[str, Any]:
-    """Derive the panel verdict from (possibly multi-database) skani hits."""
+    """Derive the ani verdict from (possibly multi-database) skani hits."""
     skani_hits = sorted(hits, key=lambda h: (-h.ani, -h.aligned_fraction, h.ref))
     top = skani_hits[:_TOP_N]
     best = top[0] if top else None
@@ -316,9 +316,9 @@ def identify_by_ani(
     dbs: Sequence[str | Path] | None = None,
 ) -> AniIdResult:
     mode = _MODE_ALIASES.get(mode, mode)
-    if mode not in _DB_BY_MODE:
-        raise ValueError(f"unsupported ANI mode {mode!r}; expected one of {sorted(_DB_BY_MODE)}")
-    db_name = _DB_BY_MODE[mode]
+    if mode not in _TIER_BY_MODE:
+        raise ValueError(f"unsupported ANI mode {mode!r}; expected one of {sorted(_TIER_BY_MODE)}")
+    tier_name = _TIER_BY_MODE[mode]
 
     selected: list[Path] = [Path(d) for d in dbs] if dbs is not None else []
     if len(selected) > 1:
@@ -328,9 +328,12 @@ def identify_by_ani(
         name = base.name
     else:
         base = _default_base(db_dir, mode)
-        name = db_name
+        name = base.name
     taxa = _load_taxa_map(base)
-    database = {"name": name, "version": _db_version(base, name)}
+    # Version manifests are named after the tier for the default database and
+    # after the directory for named databases.
+    manifest_name = tier_name if name == "default" else name
+    database = {"name": name, "version": _db_version(base, manifest_name)}
 
     if mode == "mash":
         result = _mash_result(base, contigs, taxa, threads)
@@ -368,7 +371,13 @@ def _identify_multi(
         for key, species in _load_taxa_map(base).items():
             taxa.setdefault(key, species)
     databases = [
-        {"name": base.name, "version": _db_version(base, base.name), "path": str(base)}
+        {
+            "name": base.name,
+            "version": _db_version(
+                base, _TIER_BY_MODE[mode] if base.name == "default" else base.name
+            ),
+            "path": str(base),
+        }
         for base in bases
     ]
     database = {
@@ -394,7 +403,7 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="ANI species identifier")
     parser.add_argument("contigs")
-    parser.add_argument("--mode", required=True, choices=sorted(_DB_BY_MODE))
+    parser.add_argument("--mode", required=True, choices=sorted(_TIER_BY_MODE))
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 

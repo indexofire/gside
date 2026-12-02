@@ -8,7 +8,7 @@
 **English** | [简体中文](README.zh.md)
 
 `gside` is a Python library and command-line tool for **multi-layer microbial
-species identification** and **metagenomic profiling**. It wraps established
+species identification** and **assembly quality control**. It wraps established
 bioinformatics tools behind reproducible, data-driven rules, arbitrates across
 methods, and returns a single structured result per sample.
 
@@ -30,7 +30,7 @@ contigs / reads
 
 - **Library first.** Import individual engines through `gside.api`; use the
   result objects directly in pipelines, notebooks, and tests.
-- **Five isolate modes.** Marker genes, curated ANI panel, RefSeq mash,
+- **Five isolate layers.** Marker genes, curated ANI, RefSeq mash,
   sourmash/GTDB, and GTDB-Tk, with L3 > L2 > L1 arbitration.
   Metagenomic community profiling lives in [gmeta](../gmeta)
   (`gmeta run`, `gmeta net build`).
@@ -38,7 +38,7 @@ contigs / reads
 - **Machine-friendly.** Stable JSON envelopes, structured missing-database
   errors, `--auto-setup`, machine-readable database status, and an MCP server.
 - **gseek by default.** Marker BLAST, read screening, mash, sourmash, and
-  panel/skani run through [gseek](https://github.com/indexofire/gseek).
+  ani/skani run through [gseek](https://github.com/indexofire/gseek).
   `GSIDE_ENGINE=legacy|shadow` remains available for debugging and parity checks.
 
 ## Installation
@@ -113,7 +113,7 @@ gside db validate my-markers
 gside scan contigs.fna -m marker --marker-db my-markers
 ```
 
-A custom marker database uses the same algorithm as `mini`; only
+A custom marker database uses the same algorithm as the `marker` layer; only
 `markers.fasta`, `marker_rules.yaml`, and optional `metadata.yaml` change.
 See [Custom marker databases](docs/usage/custom-databases.md).
 
@@ -122,14 +122,15 @@ See [Custom marker databases](docs/usage/custom-databases.md).
 ```python
 from gside.api import identify_by_ani
 
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
-mash = identify_by_ani("contigs.fna", mode="mash_refseq", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
+mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 
-print(panel.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["species"])
 ```
 
-`mode` is `"panel"` (skani ANI) or `"mash_refseq"` (mash distance). Pass
-`db_dir=` to use a non-default database root.
+`mode` is `"ani"` (skani ANI) or `"mash"` (mash distance); legacy
+`"panel"` / `"mash_refseq"` spellings still normalize. Pass `db_dir=` to use
+a non-default database root.
 
 ### Sourmash / GTDB-Tk
 
@@ -140,8 +141,9 @@ sourmash = identify_by_sourmash("contigs.fna").to_dict()
 gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
 ```
 
-GTDB-Tk requires a configured `GTDBTK_DATA_PATH`. Sourmash uses the GTDB gather
-database from the `sourmash` tier.
+GTDB-Tk uses `D5_gtdbtk/default` when registered, else a configured
+`GTDBTK_DATA_PATH`. Sourmash uses the GTDB gather database from the
+`sourmash` layer.
 
 ### Read screening
 
@@ -149,7 +151,7 @@ database from the `sourmash` tier.
 from gside.api import screen_reads
 from gside.config import SPECIES_DB_DIR
 
-markers = SPECIES_DB_DIR / "D1_marker" / "markers.fasta"
+markers = SPECIES_DB_DIR / "D1_marker" / "default" / "markers.fasta"
 hits = screen_reads(("sample_R1.fq", "sample_R2.fq"), markers, threads=8)
 ```
 
@@ -181,8 +183,8 @@ print(validation.status)
 ```json
 {
   "analysis_type": "species_identification",
-  "method": "panel",
-  "database": {"name": "D2_ani", "version": "..."},
+  "method": "ani",
+  "database": {"name": "default", "version": "..."},
   "result": {"species": "...", "confidence": "high"}
 }
 ```
@@ -214,28 +216,28 @@ gside scan sample_R1.fq sample_R2.fq -m marker
 gside validate contigs.fna -o qc/
 
 # Batch + streaming table output
-gside scan *.fna -m panel+mash_refseq -j 8 -t 4 -o results.tsv
+gside scan *.fna -m ani+mash -j 8 -t 4 -o results.tsv
 ```
 
 ### Modes and arbitration
 
 | Mode | Engine | Input | Reference |
 | --- | --- | --- | --- |
-| `marker` (default) | blastn | FASTA / FASTQ | Bundled marker DB |
-| `panel` | skani | FASTA | Curated panel tier |
-| `mash_refseq` | mash | FASTA / FASTQ | RefSeq mash tier |
-| `sourmash` | sourmash | FASTA / FASTQ | GTDB gather tier |
-| `gtdbtk` | GTDB-Tk | FASTA | External GTDB-Tk data |
-| `all` | all applicable | depends | all required tiers |
+| `marker` (default) | blastn | FASTA / FASTQ | Bundled marker DB (D1) |
+| `ani` | skani | FASTA | Curated ANI panel (D2) |
+| `mash` | mash | FASTA / FASTQ | RefSeq mash (D3) |
+| `sourmash` | sourmash | FASTA / FASTQ | GTDB gather (D4) |
+| `gtdbtk` | GTDB-Tk | FASTA | External GTDB-Tk data (D5) |
+| `all` | all applicable | depends | all required layers |
 
 `-m` accepts `+` combinations such as `marker+sourmash`; `all` runs every
-isolate genome layer.
+isolate layer.
 
 Arbitration always prefers the higher-confidence layer:
 
 ```text
 L3  GTDB-Tk                 phylogenetic placement
-L2  panel / mash / sourmash comparative genomics (ANI / sketches)
+L2  ani / mash / sourmash   comparative genomics (ANI / sketches)
 L1  marker                  target-gene presence/absence
 ```
 
@@ -248,15 +250,16 @@ gside db status
 gside db list
 gside db status -f json
 gside db list -f tsv
-gside db setup --tier panel
+gside db setup --tier ani
 ```
 
-| Tier | Contents | Approx. size |
+| Layer | Contents | Approx. size |
 | --- | --- | --- |
-| `mini` | Marker rules + sequences (bundled) | ~1 MB |
-| `panel` | Curated skani reference panel | ~130 MB sketch / ~1 GB genomes |
+| `marker` | Marker rules + sequences (bundled) | ~1 MB |
+| `ani` | Curated skani reference panel | ~130 MB sketch / ~1 GB genomes |
 | `mash` | RefSeq MinHash sketch | ~179 MB |
 | `sourmash` | GTDB gather database | ~3.9 GB |
+| `gtdbtk` | External GTDB-Tk reference data (registered by symlink) | ~98 GB |
 
 `gside validate` additionally needs CheckM2 (~1.7 GB) and GTDB-Tk
 (`GTDBTK_DATA_PATH`, ~57 GB download).
@@ -271,8 +274,8 @@ gside db setup --tier panel
   quality verdict.
 - Structured database errors include `suggested_command`, `missing_tier`, and
   `estimated_size`.
-- `gside mcp` (or `gside-mcp`) starts an MCP stdio server exposing species,
-  meta, and database operations.
+- `gside mcp` (or `gside-mcp`) starts an MCP stdio server exposing species
+  and database operations.
 
 ## Documentation
 
@@ -281,7 +284,7 @@ gside db setup --tier panel
 - [Python API](docs/usage/python-api.md)
 - [CLI reference](docs/usage/cli.md)
 - [Identification modes](docs/usage/modes.md)
-- [Metagenomic profiling](docs/usage/meta.md)
+- [Databases](docs/installation/databases.md)
 - [JSON contract](docs/reference/json-contract.md)
 - [中文文档](docs/index.zh.md)
 
@@ -307,7 +310,7 @@ src/gside/
   cli.py                 Click CLI
   analysis/              identification engines
   engine/                tool backends and gseek bridge
-  db.py                  database tiers/downloads
+  db.py                  database layers/downloads
   mcp.py                 MCP server
 docs/                    bilingual English/Chinese documentation
 data/db/D1_marker/       bundled marker database
@@ -321,6 +324,6 @@ MIT. Part of the `indexofire` microbial genomics stack:
 | Project | Purpose |
 | --- | --- |
 | [gseek](https://github.com/indexofire/gseek) | Reproducible DNA alignment infrastructure |
-| [gside](https://github.com/indexofire/gside) | Species identification + metagenomic profiling |
+| [gside](https://github.com/indexofire/gside) | Species identification + assembly QC |
 | [gspec](https://github.com/indexofire/gspec) | Gene screening + phenotype designation |
 | [gmlst](https://github.com/indexofire/gmlst) | MLST / cgMLST typing |

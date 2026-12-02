@@ -1,6 +1,6 @@
 # 标记基因数据库
 
-标记基因数据库（`data/db/D1_marker/`，随仓库分发的 **mini** 层）驱动默认的
+标记基因数据库（`data/db/D1_marker/`，随仓库分发的 **marker** 层）驱动默认的
 `-m marker` 鉴定：`blastn` 将查询 contigs 比对到 188 条精选参考序列，
 再由 48 条物种规则把命中转化为判定。gside 是物种鉴定引擎：每条参考均
 锚定可核查的 NCBI/RefSeq accession，并经参考基因组及（如有）100 株

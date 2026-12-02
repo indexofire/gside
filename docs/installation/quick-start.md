@@ -1,7 +1,7 @@
 # Quick Start
 
-From zero to a species call or a genome-quality report. The marker tier is
-bundled, so the first identification takes seconds; optional tiers add
+From zero to a species call or a genome-quality report. The marker layer is
+bundled, so the first identification takes seconds; optional layers add
 ANI/sketch/read-based methods.
 
 ## Workflow summary
@@ -39,11 +39,11 @@ If you installed gside from PyPI and keep the binaries elsewhere, point
 
 ```bash
 gside -V              # gside, version 0.2.5
-gside db status       # mini (D1_marker) must be ✅
+gside db status       # marker (D1_marker) must be ✅
 ```
 
-`db status` shows every component, its tier and path. Anything ❌ is missing
-and can be installed with `gside db setup --tier <tier>`.
+`db status` shows every database, its layer and path. Anything ❌ is missing
+and can be installed with `gside db setup --tier <layer>`.
 
 ## 4. First identification (seconds)
 
@@ -51,7 +51,7 @@ and can be installed with `gside db setup --tier <tier>`.
 gside scan contigs.fna
 ```
 
-- Default mode is `marker` (bundled mini tier, blastn).
+- Default mode is `marker` (bundled marker layer, blastn).
 - `scan` infers FASTA vs FASTQ from the extension and rejects a mode that
   cannot consume it — before running anything.
 - Output is one JSON document on stdout: `methods` per method plus a
@@ -63,7 +63,7 @@ Common single-genome runs:
 ```bash
 gside scan contigs.fna -m marker                 # target genes
 gside scan contigs.fna -m marker+sourmash        # combine methods
-gside scan contigs.fna -m all                    # every genome tier + arbitration
+gside scan contigs.fna -m all                    # every isolate layer + arbitration
 gside scan contigs.fna -m all -j 8 -o run.tsv    # batch + streaming TSV
 ```
 
@@ -72,7 +72,7 @@ gside scan contigs.fna -m all -j 8 -o run.tsv    # batch + streaming TSV
 ```bash
 # Pure culture / isolate sequencing reads
 gside scan reads.fq -m marker                    # minimap2, ~1x coverage is enough
-gside scan reads.fq -m marker+mash_refseq
+gside scan reads.fq -m marker+mash
 
 # Paired-end: R1/R2 (and _1/_2, .1/.2) are ONE sample, not two
 gside scan S_R1.fq S_R2.fq -m marker

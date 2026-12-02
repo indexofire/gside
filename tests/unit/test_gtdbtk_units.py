@@ -209,3 +209,84 @@ class TestTempDirIntermediates:
         monkeypatch.setattr(gt, "run_checked", _fake_run_checked())
         identify_by_gtdbtk(q)
         assert q.read_text() == ">q\nACGTACGT\n"
+
+
+class TestD5Databases:
+    def _entry(self, root: Path, name: str, classification: str) -> tuple[Path, Path]:
+        data = root / f"{name}-data"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        entry = root / "D5_gtdbtk" / name
+        entry.mkdir(parents=True)
+        (entry / "metadata.yaml").write_text(
+            f"schema: gside.gtdbtk-db/1\nname: {name}\nversion: {name.upper()}\ndata_path: {data}\n"
+        )
+        return entry, data
+
+    def test_default_d5_entry_beats_env(self, monkeypatch, tmp_path):
+        entry, data = self._entry(tmp_path, "r232", _BAC120_LINE)
+        monkeypatch.setattr(gt, "GTDB_DB", tmp_path / "legacy-env")
+        monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: entry)
+        monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
+        cmds: list = []
+        monkeypatch.setattr(gt, "run_checked", _fake_run_checked(cmds=cmds))
+        result = identify_by_gtdbtk(_contigs(tmp_path))
+        assert result.database == {"name": "r232", "version": "R232", "data_path": str(data)}
+        assert cmds[0][0][cmds[0][0].index("--database") + 1] == str(data)
+
+    def test_multiple_databases_report_provenance_and_best_call(self, monkeypatch, tmp_path):
+        first, first_data = self._entry(tmp_path, "r232", _BAC120_LINE)
+        second, second_data = self._entry(tmp_path, "r226", "d__Bacteria;s__Vibrio cholerae")
+        monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
+
+        def run_checked(cmd: list[str], *, timeout: int, name: str, **kwargs: object):
+            database = Path(cmd[cmd.index("--database") + 1])
+            classification = _BAC120_LINE if database == first_data else "d__Bacteria"
+            out_dir = Path(cmd[cmd.index("--out_dir") + 1])
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "gtdbtk.bac120.summary.tsv").write_text(
+                f"user_genome\tclassification\nquery\t{classification}\n"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gt, "run_checked", run_checked)
+        result = identify_by_gtdbtk(_contigs(tmp_path), dbs=[first, second])
+        assert result.result["species"] == "Clostridium_perfringens"
+        assert result.database["name"] == "r232+r226"
+        assert [d["name"] for d in result.databases] == ["r232", "r226"]
+        assert result.databases[1]["data_path"] == str(second_data)
+
+    def test_invalid_selected_entry_is_actionable(self, tmp_path):
+        bad = tmp_path / "D5_gtdbtk" / "bad"
+        bad.mkdir(parents=True)
+        with pytest.raises(RuntimeError, match="db setup --tier gtdbtk"):
+            identify_by_gtdbtk(_contigs(tmp_path), dbs=[bad])
+
+
+class TestVersionAndDirectDir:
+    def test_missing_metadata_version_is_unknown(self, tmp_path):
+        entry = tmp_path / "D5_gtdbtk" / "default"
+        entry.mkdir(parents=True)
+        assert gt._db_version(entry) == "unknown"
+
+    def test_bad_yaml_version_is_unknown(self, tmp_path):
+        entry = tmp_path / "D5_gtdbtk" / "default"
+        entry.mkdir(parents=True)
+        (entry / "metadata.yaml").write_text("{not yaml")
+        assert gt._db_version(entry) == "unknown"
+
+    def test_non_mapping_metadata_is_unknown(self, tmp_path):
+        entry = tmp_path / "D5_gtdbtk" / "default"
+        entry.mkdir(parents=True)
+        (entry / "metadata.yaml").write_text("- a list\n")
+        assert gt._db_version(entry) == "unknown"
+
+    def test_direct_gtdb_dir_argument_is_used(self, monkeypatch, tmp_path):
+        data = tmp_path / "gtdb"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        monkeypatch.setattr(gt, "GTDB_DB", None)
+        monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
+        monkeypatch.setattr(gt, "run_checked", _fake_run_checked())
+        result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data)
+        assert result.database["data_path"] == str(data.resolve())

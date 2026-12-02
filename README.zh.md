@@ -7,7 +7,7 @@
 
 [English](README.md) | **简体中文**
 
-`gside` 是一个用于**多层微生物物种鉴定**和**宏基因组谱分析**的 Python 库与命令行工具。它把成熟的生信工具封装在可复现、数据驱动的规则之后，跨方法仲裁，并为每个样本返回一个结构化结果。
+`gside` 是一个用于**多层微生物物种鉴定**和**组装质量评估**的 Python 库与命令行工具。它把成熟的生信工具封装在可复现、数据驱动的规则之后，跨方法仲裁，并为每个样本返回一个结构化结果。
 
 库本身按引擎提供独立函数；`gside` CLI 额外提供数据库安装、分层共识、批处理和面向智能体工作流的 MCP 服务器。
 
@@ -29,7 +29,7 @@ contigs / reads
 - **两种群落模式。** Kraken2 + Bracken、sylph，或两者合并。
 - **组装质量评估。** CheckM2 完整度/污染度 + GTDB-Tk 分类。
 - **面向自动化。** 稳定 JSON 信封、结构化缺库错误、`--auto-setup`、机器可读数据库状态和 MCP 服务器。
-- **默认使用 gseek 引擎。** marker BLAST、read screening、mash、sourmash 和 panel/skani 均通过 [gseek](https://github.com/indexofire/gseek) 运行；`GSIDE_ENGINE=legacy|shadow` 保留用于调试与 parity 对比。
+- **默认使用 gseek 引擎。** marker BLAST、read screening、mash、sourmash 和 ani/skani 均通过 [gseek](https://github.com/indexofire/gseek) 运行；`GSIDE_ENGINE=legacy|shadow` 保留用于调试与 parity 对比。
 
 ## 安装
 
@@ -99,7 +99,7 @@ gside db validate my-markers
 gside scan contigs.fna -m marker --marker-db my-markers
 ```
 
-自定义 marker 数据库与 `mini` 使用同一算法，只替换 `markers.fasta`、
+自定义 marker 数据库与 `marker` 层使用同一算法，只替换 `markers.fasta`、
 `marker_rules.yaml` 和可选 `metadata.yaml`。见[自定义 marker 数据库](docs/usage/custom-databases.zh.md)。
 
 ### 精选面板 / RefSeq mash 的 ANI
@@ -107,14 +107,15 @@ gside scan contigs.fna -m marker --marker-db my-markers
 ```python
 from gside.api import identify_by_ani
 
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
-mash = identify_by_ani("contigs.fna", mode="mash_refseq", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
+mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 
-print(panel.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["species"])
 ```
 
-`mode` 可为 `"panel"`（skani ANI）或 `"mash_refseq"`（mash 距离）。用
-`db_dir=` 指定非默认数据库根目录。
+`mode` 可为 `"ani"`（skani ANI）或 `"mash"`（mash 距离）；旧的
+`"panel"` / `"mash_refseq"` 写法仍会归一化。用 `db_dir=` 指定非默认数据库
+根目录。
 
 ### Sourmash / GTDB-Tk
 
@@ -125,21 +126,16 @@ sourmash = identify_by_sourmash("contigs.fna").to_dict()
 gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
 ```
 
-GTDB-Tk 需要配置 `GTDBTK_DATA_PATH`；sourmash 使用 `sourmash` 层的 GTDB gather 数据库。
+GTDB-Tk 优先使用已注册的 `D5_gtdbtk/default`，否则回退到 `GTDBTK_DATA_PATH`；sourmash 使用 `sourmash` 层的 GTDB gather 数据库。
 
-### Read screening 与宏基因组谱分析
+### Read screening
 
 ```python
-from pathlib import Path
-
-from gside.api import identify_by_kraken2, identify_by_sylph, screen_reads
+from gside.api import screen_reads
 from gside.config import SPECIES_DB_DIR
 
-markers = SPECIES_DB_DIR / "D1_marker" / "markers.fasta"
+markers = SPECIES_DB_DIR / "D1_marker" / "default" / "markers.fasta"
 hits = screen_reads(("sample_R1.fq", "sample_R2.fq"), markers, threads=8)
-
-kraken = identify_by_kraken2(("sample_R1.fq", "sample_R2.fq"), threads=8)
-sylph = identify_by_sylph(("sample_R1.fq", "sample_R2.fq"), threads=8)
 ```
 
 ### 组装质量
@@ -167,8 +163,8 @@ print(validation.status)
 ```json
 {
   "analysis_type": "species_identification",
-  "method": "panel",
-  "database": {"name": "D2_ani", "version": "..."},
+  "method": "ani",
+  "database": {"name": "default", "version": "..."},
   "result": {"species": "...", "confidence": "high"}
 }
 ```
@@ -195,36 +191,31 @@ gside scan contigs.fna -m all --auto-setup
 gside scan reads.fq -m marker
 gside scan sample_R1.fq sample_R2.fq -m marker
 
-# 宏基因组群落
-gside scan --meta reads_R1.fq reads_R2.fq
-
 # 组装质量
 gside validate contigs.fna -o qc/
 
 # 批处理 + 流式表格输出
-gside scan *.fna -m panel+mash_refseq -j 8 -t 4 -o results.tsv
+gside scan *.fna -m ani+mash -j 8 -t 4 -o results.tsv
 ```
 
 ### 模式与仲裁
 
 | 模式 | 引擎 | 输入 | 参考库 |
 | --- | --- | --- | --- |
-| `marker`（默认） | blastn | FASTA / FASTQ | 随包 marker DB |
-| `panel` | skani | FASTA | 精选面板层 |
-| `mash_refseq` | mash | FASTA / FASTQ | RefSeq mash 层 |
-| `sourmash` | sourmash | FASTA / FASTQ | GTDB gather 层 |
-| `gtdbtk` | GTDB-Tk | FASTA | 外部 GTDB-Tk 数据 |
-| `kraken2` | Kraken2 + Bracken | FASTA / FASTQ | Kraken2 层 |
-| `sylph` | sylph | FASTQ | sylph 层 |
+| `marker`（默认） | blastn | FASTA / FASTQ | 随包 marker 库（D1） |
+| `ani` | skani | FASTA | 精选 ANI 面板（D2） |
+| `mash` | mash | FASTA / FASTQ | RefSeq mash（D3） |
+| `sourmash` | sourmash | FASTA / FASTQ | GTDB gather（D4） |
+| `gtdbtk` | GTDB-Tk | FASTA | 外部 GTDB-Tk 数据（D5） |
 | `all` | 所有适用方法 | 视输入 | 所有必需层 |
 
-`-m` 支持 `+` 组合，例如 `marker+sourmash`。分离株模式下 `all` 运行所有基因组层；`--meta -m all` 合并 Kraken2 与 sylph。
+`-m` 支持 `+` 组合，例如 `marker+sourmash`。`all` 运行所有分离株层。
 
 仲裁始终偏向更高置信层：
 
 ```text
 L3  GTDB-Tk                 系统发育位置
-L2  panel / mash / sourmash 比较基因组学（ANI / sketch）
+L2  ani / mash / sourmash   比较基因组学（ANI / sketch）
 L1  marker                  靶基因存在/缺失
 ```
 
@@ -237,17 +228,16 @@ gside db status
 gside db list
 gside db status -f json
 gside db list -f tsv
-gside db setup --tier panel
+gside db setup --tier ani
 ```
 
 | 层 | 内容 | 约大小 |
 | --- | --- | --- |
-| `mini` | Marker 规则 + 序列（随包） | ~1 MB |
-| `panel` | 精选 skani 参考面板 | ~130 MB sketch / ~1 GB genomes |
+| `marker` | Marker 规则 + 序列（随包） | ~1 MB |
+| `ani` | 精选 skani 参考面板 | ~130 MB sketch / ~1 GB genomes |
 | `mash` | RefSeq MinHash sketch | ~179 MB |
 | `sourmash` | GTDB gather 数据库 | ~3.9 GB |
-| `meta` | Kraken2 Standard-8 索引 | ~5.5 GB |
-| `meta_sylph` | sylph GTDB-r226 数据库 | ~14 GB |
+| `gtdbtk` | 外部 GTDB-Tk 参考数据（软链接注册） | ~98 GB |
 
 `gside validate` 还需要 CheckM2（约 1.7 GB）和 GTDB-Tk
 （`GTDBTK_DATA_PATH`，下载约 57 GB）。
@@ -258,7 +248,7 @@ gside db setup --tier panel
 - `gside db status/list` 默认人类可读表格；自动化用 `-f json|tsv|csv`。
 - `gside validate` 写 `validation.json`，质量判定失败时以非零退出。
 - 结构化缺库错误包含 `suggested_command`、`missing_tier` 和 `estimated_size`。
-- `gside mcp`（或 `gside-mcp`）启动 MCP stdio 服务器，暴露物种鉴定、宏基因组和数据库操作。
+- `gside mcp`（或 `gside-mcp`）启动 MCP stdio 服务器，暴露物种鉴定和数据库操作。
 
 ## 文档
 
@@ -267,7 +257,7 @@ gside db setup --tier panel
 - [Python API](docs/usage/python-api.zh.md)
 - [CLI 参考](docs/usage/cli.zh.md)
 - [鉴定模式](docs/usage/modes.zh.md)
-- [宏基因组谱分析](docs/usage/meta.zh.md)
+- [数据库](docs/installation/databases.zh.md)
 - [JSON 契约](docs/reference/json-contract.zh.md)
 - [English docs](docs/index.md)
 
@@ -305,6 +295,6 @@ MIT。属于 `indexofire` 微生物基因组学工具栈：
 | 项目 | 用途 |
 | --- | --- |
 | [gseek](https://github.com/indexofire/gseek) | 可复现的 DNA 比对基础设施 |
-| [gside](https://github.com/indexofire/gside) | 物种鉴定 + 宏基因组谱分析 |
+| [gside](https://github.com/indexofire/gside) | 物种鉴定 + 组装质控 |
 | [gspec](https://github.com/indexofire/gspec) | 基因筛查 + 表型判定 |
 | [gmlst](https://github.com/indexofire/gmlst) | MLST / cgMLST 分型 |

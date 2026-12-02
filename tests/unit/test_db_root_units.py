@@ -112,10 +112,10 @@ class TestStatusReportsRoot:
     def test_status_json_carries_root_and_source(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setattr(db, "SPECIES_DB_DIR", tmp_path)
         payload = json.loads(db.format_status("json"))
-        assert set(payload) == {"modes", "tiers", "root", "root_source"}
+        assert set(payload) == {"modes", "layers", "root", "root_source"}
         assert payload["root"] == str(tmp_path)
         assert payload["root_source"] == "custom"
-        assert "modes" in payload and "tiers" in payload
+        assert "modes" in payload and "layers" in payload
 
     def test_status_table_prepends_root_line(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setattr(db, "SPECIES_DB_DIR", tmp_path)
@@ -186,15 +186,15 @@ class TestMarkerSeeding:
     def test_component_ready_falls_back_to_bundled(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setattr(db, "SPECIES_DB_DIR", tmp_path / "empty-root")
         monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
-        assert db._component_ready("D1_marker") is True
-        assert db._component_ready("D2_ani") is False
+        assert db._component_ready("marker") is True
+        assert db._component_ready("ani") is False
 
-    def test_db_setup_mini_seeds_a_fresh_root(self, tmp_path: Path, monkeypatch) -> None:
+    def test_db_setup_marker_seeds_a_fresh_root(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
         root = tmp_path / "root"
         monkeypatch.setattr(db, "SPECIES_DB_DIR", root)
-        results = db.db_setup("mini")
-        assert results["D1_marker"].startswith("materialized from bundled")
+        results = db.db_setup("marker")
+        assert results["marker"].startswith("materialized from bundled")
         assert (root / "D1_marker" / "default" / "marker_rules.yaml").is_file()
 
     def test_format_databases_seeds_marker(self, tmp_path: Path, monkeypatch) -> None:

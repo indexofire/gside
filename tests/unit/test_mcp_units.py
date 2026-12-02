@@ -55,10 +55,11 @@ def _call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 _STATUS: dict[str, dict[str, Any]] = {
-    "D1_marker": {"ready": True, "path": "/repo/data/db/D1_marker", "tier": "mini"},
-    "D2_ani": {"ready": False, "path": "/repo/data/db/D2_ani", "tier": "panel"},
-    "D3_mash": {"ready": False, "path": "/repo/data/db/D3_mash", "tier": "mash"},
-    "D4_sourmash": {"ready": False, "path": "/repo/data/db/D4_sourmash", "tier": "sourmash"},
+    "marker": {"ready": True, "path": "/repo/data/db/D1_marker", "layer": "marker"},
+    "ani": {"ready": False, "path": "/repo/data/db/D2_ani", "layer": "ani"},
+    "mash": {"ready": False, "path": "/repo/data/db/D3_mash", "layer": "mash"},
+    "sourmash": {"ready": False, "path": "/repo/data/db/D4_sourmash", "layer": "sourmash"},
+    "gtdbtk": {"ready": False, "path": "/repo/data/db/D5_gtdbtk", "layer": "gtdbtk"},
 }
 
 
@@ -199,7 +200,7 @@ class TestToolHandlers:
         (marker / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
         monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
         payload = json.loads(TOOL_HANDLERS["db_status"]({}))
-        assert set(payload) == {"modes", "tiers", "root", "root_source"}
+        assert set(payload) == {"modes", "layers", "root", "root_source"}
         assert payload["root"] == str(root)
         assert payload["root_source"] == "custom"
         assert payload["modes"]["marker"][0] == {
@@ -220,33 +221,31 @@ class TestToolHandlers:
         (named / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
         monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
         payload = json.loads(TOOL_HANDLERS["db_list"]({}))
-        assert set(payload) == {"modes", "tiers"}
+        assert set(payload) == {"modes", "layers"}
         assert [d["name"] for d in payload["modes"]["marker"]] == ["default", "food"]
-        assert payload["tiers"]["panel"]["items"] == ["D2_ani"]
+        assert payload["layers"]["ani"]["items"] == ["D2_ani"]
 
     def test_db_setup_returns_results_json(self, monkeypatch):
         from gside import db as dbmod
 
-        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": {"D2_ani": "already ready"})
-        assert json.loads(TOOL_HANDLERS["db_setup"]({"tier": "panel"})) == {
-            "D2_ani": "already ready"
-        }
+        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": {"ani": "already ready"})
+        assert json.loads(TOOL_HANDLERS["db_setup"]({"tier": "ani"})) == {"ani": "already ready"}
 
     def test_db_setup_error_result_still_json(self, monkeypatch):
         from gside import db as dbmod
 
-        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": {"D2_ani": "ERROR: boom"})
-        assert json.loads(TOOL_HANDLERS["db_setup"]({"tier": "panel"})) == {"D2_ani": "ERROR: boom"}
+        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": {"ani": "ERROR: boom"})
+        assert json.loads(TOOL_HANDLERS["db_setup"]({"tier": "ani"})) == {"ani": "ERROR: boom"}
 
     def test_db_setup_routes_progress_to_stderr(self, monkeypatch, capsys):
         from gside import db as dbmod
 
         def loud_setup(tier: str, source: str = "") -> dict[str, str]:
             print("progress line")
-            return {"D2_ani": "ok"}
+            return {"ani": "ok"}
 
         monkeypatch.setattr(dbmod, "db_setup", loud_setup)
-        TOOL_HANDLERS["db_setup"]({"tier": "panel"})
+        TOOL_HANDLERS["db_setup"]({"tier": "ani"})
         captured = capsys.readouterr()
         assert captured.out == ""
         assert "progress line" in captured.err
@@ -285,7 +284,7 @@ class TestToolHandlers:
             TOOL_HANDLERS["species"]({"contigs": ["a.fna"], "threads": bad})
 
     def test_db_setup_rejects_unknown_tier(self):
-        with pytest.raises(ValueError, match="tier must be one of"):
+        with pytest.raises(ValueError, match="layer must be one of"):
             TOOL_HANDLERS["db_setup"]({"tier": "bogus"})
 
     def test_db_setup_rejects_missing_tier(self):
@@ -294,7 +293,7 @@ class TestToolHandlers:
 
     def test_db_setup_rejects_non_string_source(self):
         with pytest.raises(ValueError, match="source must be a string"):
-            TOOL_HANDLERS["db_setup"]({"tier": "panel", "source": 7})
+            TOOL_HANDLERS["db_setup"]({"tier": "ani", "source": 7})
 
     def test_db_status_rejects_unknown_format(self):
         with pytest.raises(ValueError, match="format must be one of"):

@@ -136,7 +136,8 @@ def _lineage_map(path: Path) -> dict[str, str]:
 
 
 def _db_version(db_dir: Path) -> str:
-    manifest = db_dir.parent / "manifests" / "D4_sourmash.json"
+    manifest_name = "D4_sourmash" if db_dir.name == "default" else db_dir.name
+    manifest = db_dir.parent / "manifests" / f"{manifest_name}.json"
     if manifest.is_file():
         try:
             checksum = json.loads(manifest.read_text()).get("checksum", "")

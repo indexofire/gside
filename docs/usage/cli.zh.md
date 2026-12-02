@@ -11,23 +11,24 @@ gside scan <files...> [选项]
 
 ### 模式与输入矩阵
 
+| 模式 | 需要 GTDB-Tk | FASTA | FASTQ | 说明 |
 |---|---|---|---|---|
 | `marker` | 否 | ✅ | ✅ | FASTQ：minimap2（`sr`/`map-ont`）比对，基因 breadth 取所有读段比对区间的并集——约 1× 基因组覆盖即可 |
-| `ani` (panel) | 否 | ✅ | ❌ | skani ANI |
-| `mash` (mash_refseq) | 否 | ✅ | ✅ | 读段先 `mash sketch -m 2 -r`；≥10× 可做种级判定，菌株级不可靠 |
+| `ani` | 否 | ✅ | ❌ | skani ANI |
+| `mash` | 否 | ✅ | ✅ | 读段先 `mash sketch -m 2 -r`；≥10× 可做种级判定，菌株级不可靠 |
 | `sourmash` | 否 | ✅ | ✅ | 对读段签名做 gather（1.6Mb 的 10× 数据约 4 分钟）；基于 containment ANI |
-| `gtdbtk` | 否 | ✅ | ❌ | 系统发育 placement |
-| `all` | 否 | ✅ | ❌ | 全部物种层 + 仲裁（panel/gtdbtk 仅接受组装） |
-| `all` | 是 | ❌ | ❌ | 全部单菌层级（需 FASTA） |
+| `gtdbtk` | 是 | ✅ | ❌ | 系统发育 placement（D5 或 `GTDBTK_DATA_PATH`） |
+| `all` | 否 | ✅ | ❌ | 全部单菌层 + 仲裁（ani/gtdbtk 仅接受组装） |
 
 顺序保留。`all` 表示当前上下文的全部模式，不能与其他模式组合。
 
 输入类型由扩展名推断（`.fna/.fa/.fasta` 与 `.fq/.fastq`，支持 `.gz`），并在
-宏基因组（群落）分析已移至 gmeta 工具（`gmeta run` / `gmeta net build`）。
+任何工具启动前校验；模式与输入不匹配时退出 2。宏基因组（群落）分析已移至
+gmeta 工具（`gmeta run` / `gmeta net build`）。
 
 **双端 FASTQ 算一个样本。** 位置参数中带配对标记的文件（`_R1`/`_R2`、
 `_1`/`_2`、`.1`/`.2`、`-1`/`-2`，可带 `_001`，大小写不敏感，支持 `.gz`）会
-自动合并：两条 mate 一起送入 `marker`（一次 minimap2）、`mash_refseq` 与
+自动合并：两条 mate 一起送入 `marker`（一次 minimap2）、`mash` 与
 `sourmash`（各一次 sketch），输出中的 `contigs` 取第一条 mate。未配对的文件
 各自成样本，因此 `gside scan A_R1.fq A_R2.fq B_R1.fq B_R2.fq -m marker`
 视为一个样本；文件更多时同样按 mate 名分组。
@@ -40,7 +41,7 @@ gside scan <files...> [选项]
   "display_name": "Campylobacter jejuni",
   "strain": "subsp. jejuni NCTC 11168",
   "confidence": "high",
-  "basis": ["panel"],
+  "basis": ["ani"],
   "supporting": ["marker", "sourmash"],
   "agreement": "3/3",
   "scope": "species",
@@ -71,13 +72,13 @@ gside scan <files...> [选项]
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `-D`，`--db-dir` | 选项 | 自动 | 数据库根目录 |
-| `-d`，`--db` | 选项 | — | 可重复的 `[MODE:]NAME` 数据库选择：`data/db/<family>/` 下的命名库、目录路径或 `default`。选中的库全部运行并合并结果；见[自定义数据库](custom-databases.md) |
+| `-d`，`--db` | 选项 | — | 可重复的 `[LAYER:]NAME` 数据库选择：`data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/` 下的命名库、目录路径或 `default`。选中的库全部运行并合并结果；见[自定义数据库](custom-databases.md) |
 | `--marker-db` | 选项 | — | 自定义 marker 库目录（`markers.fasta` + `marker_rules.yaml`），即 `-d marker:PATH` 别名；见[自定义数据库](custom-databases.md) |
 | `-f`，`--format` | 选项 | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`，`--output PATH` | 选项 | stdout | 报告写入 PATH；所有格式（json/tsv/csv/md）均随样本完成流式写入 |
 | `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数 |
 | `-n`，`--no-header` | 选项 | 关 | 隐藏表头行（tsv/csv/md） |
-| `-a`，`--auto-setup` | 选项 | 关 | 自动安装缺失档位并重试该方法一次 |
+| `-a`，`--auto-setup` | 选项 | 关 | 自动安装缺失层并重试该方法一次 |
 
 多样本且 stderr 为 TTY 时会显示进度条。流式输出行会交给进度条协调：每次写入前
 暂停进度条、写完再恢复，因此 JSON/TSV/CSV/MD 结果会实时出现且不会被下一次刷新
@@ -88,7 +89,7 @@ gside scan <files...> [选项]
 ```bash
 # 单基因组（isolate 或 MAG）
 gside scan contigs.fna                      # marker
-gside scan contigs.fna -m panel -f csv
+gside scan contigs.fna -m ani -f csv
 gside scan contigs.fna -m marker+sourmash
 gside scan *.fna -m marker -j 8 -o results.tsv
 
@@ -102,9 +103,9 @@ gside scan ont_reads.fastq -m marker
 
 | 子命令 | 用途 |
 |---|---|
-| `status` | `-d` 可选的每个数据库的就绪状态（按模式） |
-| `list` | 同一"模式→数据库"视图；JSON 附可安装 tier 元数据 |
-| `setup` | 安装/更新单个 tier（默认数据库） |
+| `status` | `-d` 可选的每个数据库的就绪状态（按层） |
+| `list` | 同一"层→数据库"视图；JSON 附可安装层元数据 |
+| `setup` | 安装/更新单个层（默认数据库） |
 | `validate` | 校验自定义 marker 数据库 |
 
 `status` 与 `list` 接受 `-f/--format table|tsv|csv|json`（默认 `table`）；
@@ -115,21 +116,21 @@ Rich 表格；脚本使用 `json`/`tsv`/`csv`。
 
 ```bash
 gside db status
-# ┌─────────────┬─────────┬────────────┬──────────────────────────┐
-# │ COMPONENT   │ READY   │ TIER       │ INPUTS      │ PATH                     │
-# ├─────────────┼─────────┼────────────┼──────────────────────────┤
-# │ D1_marker   │ ready   │ mini       │ data/db/D1_marker        │
-# │ D4_sourmash │ missing │ sourmash   │ data/db/D4_sourmash      │
-# └─────────────┴─────────┴────────────┴──────────────────────────┘
+# ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
+# │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
+# ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
+# │ marker   │ default  │ ready    │ FASTA/FASTQ │ data/db/D1_marker/default│
+# │ gtdbtk   │ default  │ missing  │ FASTA       │ data/db/D5_gtdbtk/default│
+# └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
-gside db status -f json    # {modes: {模式: [{name, default, ready, path}]}}, tiers: {...}}
+gside db status -f json    # {modes: {层: [{name, default, ready, path}]}}, layers: {...}
 gside db status -f csv     # MODE,DATABASE,READY,INPUTS,PATH
 ```
 
 ### list
 
 ```bash
-gside db list              # 带边框的“模式→数据库”表（-d 视角）
+gside db list              # 带边框的“层→数据库”表（-d 视角）
 gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 ```
 
@@ -137,21 +138,23 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `-t`，`--tier` | `ani` (panel) | `mini|panel|mash|sourmash|all` |
-| `-s`，`--source` | — | 从本地已有数据库目录复制，而不是下载 |
+| `-t`，`--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
+| `-s`，`--source` | — | 从本地已有数据库目录复制（gtdbtk 注册软链接） |
 | `-f`，`--format` | `text` | `text` / `json`（json 把进度写到 stderr） |
 
-- `mini` 随包分发（始终就绪）
-- `all` = **panel + mash**；`sourmash` 需单独安装（约 3.9GB）
-  （GTDB r226 `.syl2db`，约 14GB）会自动下载并校验
-- CheckM2 与 GTDB-Tk **不是** tier；见
+- `marker` 随包分发（通常已就绪）
+- `all` = **ani + mash**；`sourmash` 与 `gtdbtk` 需单独安装
+- `gtdbtk` 把 `D5_gtdbtk/default` 注册为外部 GTDB-Tk 数据的软链接
+  （`GTDBTK_DATA_PATH` 或 `--source`），不会下载 98GB
+- CheckM2 **不是**层；GTDB-Tk 既是扫描层（D5），也供 `validate` 使用。见
   [数据库](../installation/databases.md)
 
 ```bash
-gside db setup --tier panel
+gside db setup --tier ani
 gside db setup --tier all
 gside db setup --tier sourmash
-gside db setup --tier panel --source /path/to/existing/data/db
+gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+gside db setup --tier ani --source /path/to/existing/data/db
 ```
 
 ## gside validate
@@ -173,7 +176,7 @@ gside validate <contigs.fasta> -o <输出目录> [选项]
   "display_name": "Campylobacter jejuni",
   "strain": "subsp. jejuni NCTC 11168",
   "confidence": "high",
-  "basis": ["panel"],
+  "basis": ["ani"],
   "supporting": ["marker", "sourmash"],
   "agreement": "3/3"
 }
@@ -245,12 +248,12 @@ stdin/stdout 上走 JSON-RPC 2.0；stdout 只输出协议帧（进度与提示�
 gside mcp        # 或控制台脚本：gside-mcp
 ```
 
-工具：`species`、`meta`、`db_status`、`db_list`、`db_setup`。每个都镜像对应
+工具：`species`、`db_status`、`db_list`、`db_setup`。每个都镜像对应
 CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不会让服务器崩溃。
 
-## gside species / gside meta（别名）
+## gside species（兼容别名）
 
-新脚本请使用 `scan`。
+`gside species` 仍作为 `scan` 的隐藏兼容别名。新脚本请使用 `scan`。
 
 ## 环境变量
 
@@ -259,7 +262,7 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 | `GSIDE_DATA_DIR` | 全部 | 数据根目录（默认 `<repo>/data`，否则用包内数据） |
 | `GSIDE_DB_DIR` | 全部 | 数据库根目录（默认 `<data>/db`） |
 | `GSIDE_PIXI_BIN` | 全部 | 额外 `bin/`（`blastn`/`minimap2`/`skani`/`mash`…） |
-| `GSIDE_ENGINE` | `scan` | marker/mash/sourmash/panel 路径引擎：`gseek`（默认），调试时可用 `legacy`/`shadow`；`shadow` 返回 legacy 结果 |
+| `GSIDE_ENGINE` | `scan` | marker/mash/sourmash/ani 路径引擎：`gseek`（默认），调试时可用 `legacy`/`shadow`；`shadow` 返回 legacy 结果 |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | 覆盖 sourmash 签名摘要 |
 | `CHECKM2DB` | `validate` | CheckM2 的 `uniref100.KO.1.dmnd` 路径 |
 | `GTDBTK_DATA_PATH` / `GTDBDB` | `validate`、`scan -m gtdbtk` | GTDB-Tk 数据库目录 |

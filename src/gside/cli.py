@@ -28,7 +28,8 @@ _ISOLATE_MODES = ["marker", "ani", "mash", "sourmash", "gtdbtk"]
 MODE_ALIASES = {"panel": "ani", "mash_refseq": "mash"}
 MODES = [*_ISOLATE_MODES, "all"]
 SCAN_MODES = MODES
-TIERS = ["mini", "panel", "mash", "sourmash", "all"]
+# One vocabulary for scan layers, tier directories, and `db setup` targets.
+TIERS = [*_ISOLATE_MODES, "all"]
 
 
 def _db_dir_option(func: Any) -> Any:
@@ -274,8 +275,7 @@ def _validate_scan(files: list[str], raw_mode: str) -> None:
         kind = sorted(unsupported)[0]
         if raw_mode == "all":
             hint = (
-                "; all includes panel/gtdbtk, which need FASTA;"
-                " for reads use e.g. -m marker+sourmash"
+                "; all includes ani/gtdbtk, which need FASTA; for reads use e.g. -m marker+sourmash"
             )
         else:
             hint = ""
@@ -373,14 +373,14 @@ def _scan_options(*, modes: list[str]) -> Any:
                 "--db",
                 "db_selection",
                 multiple=True,
-                metavar="[MODE:]NAME",
+                metavar="[LAYER:]NAME",
                 help=(
-                    "Database(s) per mode: a name under the mode's tier directory"
-                    " (data/db/D1_marker|D2_ani|D3_mash|D4_sourmash/<name>),"
-                    " 'default', an existing directory path, or MODE:NAME when"
-                    " several database-capable modes run together (prefix takes"
-                    " the mode or its alias: panel:==ani:, mash_refseq:==mash:)."
-                    " Repeatable; selections run and their results merge."
+                    "Database(s) per layer: a name under the layer's tier directory"
+                    " (data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/<name>),"
+                    " 'default', an existing directory path, or LAYER:NAME when"
+                    " several layers run together (legacy prefixes panel:==ani:,"
+                    " mash_refseq:==mash: also work). Repeatable; selected databases"
+                    " run and their results merge."
                 ),
             ),
             _format_option(["json", "tsv", "md", "csv"], "Output format (rows for tsv/md/csv)."),
@@ -444,10 +444,10 @@ def scan_cmd(
 
     The input type is inferred from the extension and must match the mode
     (FASTA: marker/ani/mash/sourmash/gtdbtk/all; FASTQ:
-    marker/mash/sourmash). Every mode can run several databases
-    (``-d``; the tier directories D1_marker/D2_ani/D3_mash/D4_sourmash hold
-    one subdirectory per database, ``default`` plus named ones). Metagenomic
-    community profiling moved to the gmeta tool.
+    marker/mash/sourmash). Every layer can run several databases
+    (``-d``; the tier directories D1_marker/D2_ani/D3_mash/D4_sourmash/
+    D5_gtdbtk hold one subdirectory per database, ``default`` plus named
+    ones). Metagenomic community profiling moved to the gmeta tool.
     """
     _scan_dispatch(
         files,
@@ -531,16 +531,19 @@ def db_status_cmd(output_format: str) -> None:
     "--tier",
     type=click.Choice(TIERS),
     default=None,
-    help="Install by tier name (mini/panel/mash/sourmash/all). Legacy flag; prefer -d.",
+    help=(
+        "Install by layer name (marker/ani/mash/sourmash/gtdbtk; all = ani + mash)."
+        " Legacy flag; prefer -d."
+    ),
 )
 @click.option(
     "-d",
     "--db",
     "db_selection",
     default=None,
-    metavar="[MODE:]default",
-    help="Install the default database of a mode: marker, panel, mash_refseq,"
-    " sourmash (or their aliases ani/mash), MODE:default, or 'all'.",
+    metavar="[LAYER:]default",
+    help="Install the default database of a layer: marker, ani, mash, sourmash,"
+    " gtdbtk (legacy panel/mash_refseq/mini accepted), LAYER:default, or 'all'.",
 )
 @click.option(
     "-s",
@@ -582,19 +585,21 @@ def db_setup_cmd(
 
 
 _SETUP_MODE_TO_TIER = {
-    "marker": "mini",
-    "ani": "panel",
+    "marker": "marker",
+    "ani": "ani",
     "mash": "mash",
     "sourmash": "sourmash",
+    "gtdbtk": "gtdbtk",
     "all": "all",
     # legacy spellings
-    "panel": "panel",
+    "mini": "marker",
+    "panel": "ani",
     "mash_refseq": "mash",
 }
 
 
 def _resolve_setup_target(tier: str | None, db_selection: str | None) -> str | click.UsageError:
-    """``-d`` mode/alias/MODE:default vocabulary → tier name; ``-t`` legacy."""
+    """``-d`` layer/alias/LAYER:default vocabulary → tier name; ``-t`` legacy."""
     if db_selection is not None and tier is not None:
         return click.UsageError("-t/--tier and -d/--db are mutually exclusive")
     if db_selection is not None:
@@ -603,17 +608,17 @@ def _resolve_setup_target(tier: str | None, db_selection: str | None) -> str | c
             raw = raw[: -len(":default")]
         if raw == "default":
             return click.UsageError(
-                "bare 'default' is ambiguous; name the mode: -d marker, -d panel,"
-                " -d mash_refseq, -d sourmash"
+                "bare 'default' is ambiguous; name the layer: -d marker, -d ani,"
+                " -d mash, -d sourmash, -d gtdbtk"
             )
         mapped = _SETUP_MODE_TO_TIER.get(raw)
         if mapped is None:
             return click.UsageError(
-                f"unknown database {db_selection!r}; -d installs a mode's default:"
-                " marker, ani, mash, sourmash, all"
+                f"unknown database {db_selection!r}; -d installs a layer's default:"
+                " marker, ani, mash, sourmash, gtdbtk, all"
             )
         return mapped
-    return tier if tier is not None else "panel"
+    return tier if tier is not None else "ani"
 
 
 @db_group.command("list", context_settings=HELP_SETTINGS)
@@ -934,10 +939,10 @@ TABLE_COLUMNS = [
     "marker_species",
     "marker_confidence",
     "marker_rule",
-    "panel_species",
-    "panel_confidence",
-    "mash_refseq_species",
-    "mash_refseq_confidence",
+    "ani_species",
+    "ani_confidence",
+    "mash_species",
+    "mash_confidence",
     "sourmash_species",
     "sourmash_confidence",
     "errors",
@@ -997,7 +1002,8 @@ def _structured_missing_db_fields(error: str) -> dict[str, str]:
     idx = error.find(marker)
     if idx == -1:
         return {}
-    tier = error[idx + len(marker) :].split(")", 1)[0].strip()
+    raw_tier = error[idx + len(marker) :].split(")", 1)[0].strip()
+    tier = raw_tier.split()[0] if raw_tier else ""
     if not tier:
         return {}
     from gside.db import _TIERS  # lazy: db.py is only needed for this lookup
@@ -1393,7 +1399,12 @@ def _identify_one(
             elif m == "gtdbtk":
                 from gside.analysis.gtdbtk_identifier import identify_by_gtdbtk
 
-                results[m] = identify_by_gtdbtk(primary, threads=threads).to_dict()
+                results[m] = identify_by_gtdbtk(
+                    primary,
+                    threads=threads,
+                    db_dir=db_dir,
+                    dbs=selected_paths or None,
+                ).to_dict()
         except Exception as e:  # noqa: BLE001 — CLI 边界：单法失败不终止其他方法
             entry = {"method": m, "error": str(e)[:300]}
             entry.update(_structured_missing_db_fields(entry["error"]))
@@ -1417,11 +1428,11 @@ _CONF_RANK = {"high": 2, "medium": 1, "low": 0}
 
 
 def _arbitrate(results: dict[str, Any]) -> dict[str, Any]:
-    """Layer-first arbitration: gtdbtk (phylogenetic) > panel/mash/sourmash (ANI) > marker.
+    """Layer-first arbitration: gtdbtk (phylogenetic) > ani/mash/sourmash (ANI) > marker.
 
     Within a layer ``medium`` now outranks ``low``. ``basis`` keeps the single
     winning method (bacmap maps it to a validated ``method`` field), while
-    ``supporting``/``agreement`` expose corroboration from the other tiers.
+    ``supporting``/``agreement`` expose corroboration from the other layers.
     """
     best_score: tuple[int, int] | None = None
     winner: tuple[str, str, str, dict[str, Any]] | None = None

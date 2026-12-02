@@ -12,28 +12,30 @@ gside scan <files...> [options]
 
 ### Mode / input matrix
 
+| Mode | Requires GTDB-Tk | FASTA | FASTQ | Notes |
 |---|---|---|---|---|
 | `marker` | no | ✅ | ✅ | FASTQ: reads mapped with minimap2 (`sr`/`map-ont`); per-gene breadth is the union of read alignments — ~1x genome coverage suffices |
-| `ani` (panel) | no | ✅ | ❌ | skani ANI |
-| `mash` (mash_refseq) | no | ✅ | ✅ | reads are sketched with `mash sketch -m 2 -r`; species-level at >=10x, strain calls unreliable |
+| `ani` | no | ✅ | ❌ | skani ANI |
+| `mash` | no | ✅ | ✅ | reads are sketched with `mash sketch -m 2 -r`; species-level at >=10x, strain calls unreliable |
 | `sourmash` | no | ✅ | ✅ | gather on read sketches (~4 min for a 10x 1.6Mb set); containment-ANI based |
-| `gtdbtk` | no | ✅ | ❌ | phylogenetic placement |
-| `all` | no | ✅ | ❌ | every species tier + arbitration (panel/gtdbtk are assembly-only) |
-| `all` | yes | ❌ | ❌ | every isolate tier (needs FASTA) |
+| `gtdbtk` | yes | ✅ | ❌ | phylogenetic placement (D5 or `GTDBTK_DATA_PATH`) |
+| `all` | no | ✅ | ❌ | every isolate layer + arbitration (ani/gtdbtk are assembly-only) |
 
-`-m` accepts a `+`-joined combination (e.g. `marker+sourmash`,
-every mode for the current context and cannot be combined with others.
+`-m` accepts a `+`-joined combination (e.g. `marker+sourmash`); `all`
+means every mode for the current context and cannot be combined with others.
 
 The input type is inferred from the extension (`.fna/.fa/.fasta` vs
 `.fq/.fastq`, `.gz` allowed) and validated **before** any tool runs: a
-Community profiling moved to the gmeta tool.
-marker (`_R1`/`_R2`, `_1`/`_2`, `.1`/`.2`, `-1`/`-2`, optional `_001`,
-case-insensitive, `.gz` allowed) are grouped: both mates go to `marker`
-(one minimap2 run), `mash_refseq` and `sourmash` (one sketch each), and the
-payload reports the first mate as `contigs`. Unmatched files stay separate
-samples, so `gside scan A_R1.fq A_R2.fq B_R1.fq B_R2.fq -m marker` is **two**
-positional files are always one sample; with more files the same mate grouping
-applies.
+mode/input mismatch exits 2. Community profiling moved to the gmeta tool.
+
+Paired-end FASTQ files with mate markers (`_R1`/`_R2`, `_1`/`_2`, `.1`/`.2`,
+`-1`/`-2`, optional `_001`, case-insensitive, `.gz` allowed) are grouped:
+both mates go to `marker` (one minimap2 run), `mash` and `sourmash` (one
+sketch each), and the payload reports the first mate as `contigs`. Unmatched
+files stay separate samples, so
+`gside scan A_R1.fq A_R2.fq B_R1.fq B_R2.fq -m marker` is **two** samples.
+A single positional file is always one sample; with more files the same mate
+grouping applies.
 
 ### Reading the verdict
 
@@ -43,7 +45,7 @@ applies.
   "display_name": "Campylobacter jejuni",
   "strain": "subsp. jejuni NCTC 11168",
   "confidence": "high",
-  "basis": ["panel"],
+  "basis": ["ani"],
   "supporting": ["marker", "sourmash"],
   "agreement": "3/3",
   "scope": "species",
@@ -59,7 +61,7 @@ applies.
 | `confidence` | high / medium / low (per-method thresholds) |
 | `basis` | The single method that produced the call (winners only) |
 | `supporting` | Other successful methods that agree on `species` |
-| `agreement` | `agreeing/successful` — `2/3` means one tier disagreed or failed |
+| `agreement` | `agreeing/successful` — `2/3` means one layer disagreed or failed |
 | `scope` | Evidence granularity: `species` / `genus` / `complex` / `unknown` |
 | `alternatives` | Competing labels when methods disagree in a close-relative group |
 | `ambiguity_reason` | Stable machine reason for a complex call; `null` when methods agree |
@@ -76,13 +78,13 @@ the arbitrated winner in `species` and expose the competing labels in
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
 | `-D`, `--db-dir` | option | auto | Database root (`$GSIDE_DB_DIR` or `data/db`) |
-| `-d`, `--db` | option | — | Repeatable `[MODE:]NAME` database selection: a name under `data/db/<family>/`, a directory path, or `default`. Selected databases run and their results are merged; see [Custom databases](custom-databases.md) |
+| `-d`, `--db` | option | — | Repeatable `[LAYER:]NAME` database selection: a name under `data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/`, a directory path, or `default`. Selected databases run and their results are merged; see [Custom databases](custom-databases.md) |
 | `--marker-db` | option | — | Custom marker DB directory (`markers.fasta` + `marker_rules.yaml`); alias for `-d marker:PATH`; see [Custom databases](custom-databases.md) |
 | `-f`, `--format` | option | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`, `--output PATH` | option | stdout | Write the report to PATH; every format (json/tsv/csv/md) streams as samples complete |
 | `-t`, `--threads N` | option | `4` | Threads per tool invocation |
 | `-n`, `--no-header` | option | off | Suppress the header row (tsv/csv/md) |
-| `-a`, `--auto-setup` | option | off | Install a missing database tier, then retry that method once |
+| `-a`, `--auto-setup` | option | off | Install a missing database layer, then retry that method once |
 
 With more than one sample on a TTY, a progress bar is drawn on stderr. Streamed
 rows are handed to that bar: it is suspended for each write and redrawn
@@ -95,7 +97,7 @@ redirected, no bar is shown and stdout contains data only.
 ```bash
 # One genome (isolate or MAG)
 gside scan contigs.fna                      # marker
-gside scan contigs.fna -m panel -f csv
+gside scan contigs.fna -m ani -f csv
 gside scan contigs.fna -m marker+sourmash
 gside scan *.fna -m marker -j 8 -o results.tsv
 
@@ -114,9 +116,9 @@ help (the same as `gside db -h`) and exits 0.
 
 | Subcommand | Purpose |
 |---|---|
-| `status` | Readiness of every database `-d` can select, per mode |
-| `list` | The same mode → database view, plus installable tiers in JSON |
-| `setup` | Install or update one tier (the default databases) |
+| `status` | Readiness of every database `-d` can select, per layer |
+| `list` | The same layer → database view, plus installable layer metadata in JSON |
+| `setup` | Install or update one layer (the default databases) |
 | `validate` | Validate a custom marker database |
 
 `status` and `list` accept `-f/--format table|tsv|csv|json` (default `table`);
@@ -127,21 +129,21 @@ bordered Rich tables; use `json`/`tsv`/`csv` for scripts.
 
 ```bash
 gside db status
-# ┌─────────────┬───────┬────────────┬──────────────────────────┐
-# │ COMPONENT   │ READY │ TIER       │ INPUTS      │ PATH                     │
-# ├─────────────┼───────┼────────────┼──────────────────────────┤
-# │ D1_marker   │ ready │ mini       │ data/db/D1_marker        │
-# │ D4_sourmash │ missing │ sourmash │ data/db/D4_sourmash      │
-# └─────────────┴───────┴────────────┴──────────────────────────┘
+# ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
+# │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
+# ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
+# │ marker   │ default  │ ready    │ FASTA/FASTQ │ data/db/D1_marker/default│
+# │ gtdbtk   │ default  │ missing  │ FASTA       │ data/db/D5_gtdbtk/default│
+# └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
-gside db status -f json    # {modes: {mode: [{name, default, ready, path}]}, tiers: {...}}
+gside db status -f json    # {modes: {layer: [{name, default, ready, path}]}, layers: {...}}
 gside db status -f csv     # MODE,DATABASE,READY,INPUTS,PATH
 ```
 
 ### list
 
 ```bash
-gside db list              # bordered mode→database table (the -d view)
+gside db list              # bordered layer→database table (the -d view)
 gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 ```
 
@@ -149,22 +151,23 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-t`, `--tier` | `ani` (panel) | `mini|panel|mash|sourmash|all` |
-| `-s`, `--source` | — | Copy an existing local database directory instead of downloading |
+| `-t`, `--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
+| `-s`, `--source` | — | Copy an existing local database directory (gtdbtk registers a symlink) |
 | `-f`, `--format` | `text` | `text` / `json` (json routes progress to stderr) |
 
-- `mini` ships with the package (always ready).
-- `all` = **panel + mash**; `sourmash` is separate (~3.9GB).
-  (GTDB r226 `.syl2db`, ~14GB) download automatically with checksum
-  verification.
-- CheckM2 and GTDB-Tk are **not** tiers; see
-  [Databases](../installation/databases.md#genome-quality-databases).
+- `marker` ships with the package and is normally already ready.
+- `all` = **ani + mash**; `sourmash` and `gtdbtk` are separate.
+- `gtdbtk` registers `D5_gtdbtk/default` as a symlink to external GTDB-Tk
+  data (`GTDBTK_DATA_PATH` or `--source`); it never downloads 98GB.
+- CheckM2 is **not** a layer; GTDB-Tk is a scan layer (D5) and also used by
+  `validate`. See [Databases](../installation/databases.md#genome-quality-databases).
 
 ```bash
-gside db setup --tier panel
+gside db setup --tier ani
 gside db setup --tier all
 gside db setup --tier sourmash
-gside db setup --tier panel --source /path/to/existing/data/db
+gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+gside db setup --tier ani --source /path/to/existing/data/db
 ```
 
 ## gside validate
@@ -187,7 +190,7 @@ gside validate <contigs.fasta> -o <output-dir> [options]
   "display_name": "Campylobacter jejuni",
   "strain": "subsp. jejuni NCTC 11168",
   "confidence": "high",
-  "basis": ["panel"],
+  "basis": ["ani"],
   "supporting": ["marker", "sourmash"],
   "agreement": "3/3"
 }
@@ -200,7 +203,7 @@ gside validate <contigs.fasta> -o <output-dir> [options]
 | `confidence` | high / medium / low (per-method thresholds) |
 | `basis` | The single method that produced the call (winners only) |
 | `supporting` | Other successful methods that agree on `species` |
-| `agreement` | `agreeing/successful` — `2/3` means one tier disagreed or failed |
+| `agreement` | `agreeing/successful` — `2/3` means one layer disagreed or failed |
 
 `methods.<mode>.error` explains a failed method; `species`/`display_name` stay
 `Unknown` when nothing was called. Field-by-field details:
@@ -263,13 +266,14 @@ only (progress and notices go to stderr).
 gside mcp        # or the console script: gside-mcp
 ```
 
-Tools: `species`, `meta`, `db_status`, `db_list`, `db_setup`. Each mirrors its
+Tools: `species`, `db_status`, `db_list`, `db_setup`. Each mirrors its
 CLI twin and returns the same JSON text; failures become `isError` envelopes
 instead of crashing the server.
 
-## gside species / gside meta (aliases)
+## gside species (compatibility alias)
 
-(isolate / meta). New scripts should use `scan`.
+`gside species` remains as a hidden compatibility alias for `scan`.
+New scripts should use `scan`.
 
 ## Environment variables
 
@@ -278,7 +282,7 @@ instead of crashing the server.
 | `GSIDE_DATA_DIR` | all | Data root (default `<repo>/data`, else bundled package data) |
 | `GSIDE_DB_DIR` | all | Database root (default `<data>/db`) |
 | `GSIDE_PIXI_BIN` | all | Extra `bin/` for `blastn`/`minimap2`/`skani`/`mash`/… |
-| `GSIDE_ENGINE` | `scan` | `gseek` (default), or `legacy`/`shadow` for debugging marker/mash/sourmash/panel paths; `shadow` returns the legacy result |
+| `GSIDE_ENGINE` | `scan` | `gseek` (default), or `legacy`/`shadow` for debugging marker/mash/sourmash/ani paths; `shadow` returns the legacy result |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | Override the pinned sourmash signature digest |
 | `CHECKM2DB` | `validate` | Path to CheckM2's `uniref100.KO.1.dmnd` |
 | `GTDBTK_DATA_PATH` / `GTDBDB` | `validate`, `scan -m gtdbtk` | GTDB-Tk database directory |

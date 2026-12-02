@@ -24,30 +24,32 @@ gside sits between standard bioinformatics tools and your workflows:
 ```
 gside/
 ├── src/gside/
-│   ├── cli.py              CLI entry point (species / meta / db / validate / mcp)
+│   ├── cli.py              CLI entry point (scan / db / validate / mcp)
 │   ├── config.py           Runtime config (data dirs / binary discovery)
 │   ├── db.py               Database management (status/setup/list)
+│   ├── db_registry.py      Named per-layer database resolution (-d)
 │   ├── engine/             Alignment backends used by the analysis layer
 │   │   ├── _env.py         Binary discovery + checked subprocess execution
 │   │   ├── hits.py         Unified Hit dataclass (BLAST tabular)
 │   │   └── backends/
 │   │       ├── blast.py    blastn (marker layer)
-│   │       ├── skani.py    ANI search (panel layer)
+│   │       ├── skani.py    ANI search (ani layer)
 │   │       └── kmer.py     mash + sourmash backends
 │   └── analysis/
 │       ├── multigene_identifier.py   L1 target gene combination
-│       ├── ani_identifier.py         L2 ANI (panel/mash_refseq)
+│       ├── ani_identifier.py         L2 ANI (ani/mash)
 │       ├── sourmash_identifier.py    L2 sourmash gather
 │       ├── gtdbtk_identifier.py      L3 GTDB-Tk placement
 │       ├── taxonomic_validator.py    CheckM2 + GTDB-Tk QC (`gside validate`)
 │       ├── _envelope.py              Shared result-dict envelope
 │       └── _thresholds.py            Shared ANI confidence cutoffs
 ├── data/
-│   └── db/                 Per-scheme directories (one folder per method)
+│   └── db/                 Per-layer directories (D1..D5)
 │       ├── D1_marker/      marker rules + fasta + BLAST db (tracked in git)
 │       ├── D2_ani/         skani sketch + genomes (gitignored) + manifests/ (tracked recipe)
 │       ├── D3_mash/        mash sketch (gitignored)
 │       ├── D4_sourmash/    GTDB reps k=31 + lineages (via db setup)
+│       └── D5_gtdbtk/      pointers to external GTDB-Tk reference data
 └── tests/
 ```
 
@@ -58,7 +60,8 @@ gside/
 1. Parse `-m` (single, `a+b`, or `all`) and infer FASTA/FASTQ per input.
 2. Validate mode/context/input — mismatches exit 2 **before** any tool runs.
 3. Dispatch each mode: marker → blastn (FASTA) or minimap2 read screening
-   (FASTQ); panel → skani; mash_refseq → mash; sourmash → gather; gtdbtk →
+   (FASTQ); ani → skani; mash → mash; sourmash → gather; gtdbtk →
+   GTDB-Tk classify_wf against a D5 database.
 4. Collect per-method payloads; a failure becomes `methods.<mode>.error`
    (with structured missing-database fields) and does not stop the others.
 5. Arbitrate for isolate runs (L3 > L2 > L1, then high > medium > low);

@@ -32,6 +32,16 @@ def _panel_db(root: Path, name: str = "lab2026") -> Path:
     return path
 
 
+def _gtdbtk_db(root: Path, name: str = "r232") -> Path:
+    data = root / f"{name}-data"
+    (data / "taxonomy").mkdir(parents=True)
+    (data / "markers").mkdir()
+    path = root / "D5_gtdbtk" / name
+    path.mkdir(parents=True)
+    (path / "metadata.yaml").write_text(f"version: {name.upper()}\ndata_path: {data}\n")
+    return path
+
+
 class TestParseDbValue:
     def test_mode_qualified(self):
         assert parse_db_value("ani:lab2026") == ("ani", "lab2026")
@@ -94,9 +104,14 @@ class TestResolveDb:
         with pytest.raises(ValueError, match="not a valid marker database"):
             resolve_db("marker", "broken")
 
-    def test_mode_without_family_rejected(self):
-        with pytest.raises(ValueError, match="gtdbtk does not support named databases"):
-            resolve_db("gtdbtk", "whatever")
+    def test_gtdbtk_named_database_resolves(self, tmp_path, monkeypatch):
+        from gside import config
+
+        monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)
+        db = _gtdbtk_db(tmp_path)
+        choice = resolve_db("gtdbtk", "r232")
+        assert choice.path == db
+        assert choice.ready is True
 
     def test_root_override(self, tmp_path):
         db = _marker_db(tmp_path / "custom-root")
@@ -130,9 +145,13 @@ class TestResolveSelections:
         with pytest.raises(ValueError, match="not part of this invocation"):
             resolve_selections(["kraken2:std"], ["marker"])
 
-    def test_no_family_mode_rejected(self):
-        with pytest.raises(ValueError, match="no mode in this invocation supports"):
-            resolve_selections(["std"], ["gtdbtk"])
+    def test_gtdbtk_selection_resolves(self, tmp_path, monkeypatch):
+        from gside import config
+
+        monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)
+        db = _gtdbtk_db(tmp_path)
+        selections = resolve_selections(["gtdbtk:r232"], ["gtdbtk"])
+        assert [c.path for c in selections["gtdbtk"]] == [db]
 
     def test_duplicates_deduplicated_in_order(self, tmp_path, monkeypatch):
         from gside import config
@@ -225,7 +244,7 @@ def test_layout_requirements_rejects_unknown_mode():
     from gside.db_registry import _layout_requirements
 
     with pytest.raises(ValueError, match="does not support named databases"):
-        _layout_requirements("gtdbtk")
+        _layout_requirements("kraken2")
 
 
 def test_resolve_db_path_with_wrong_layout(tmp_path):
@@ -260,3 +279,27 @@ class TestFamilyAlias:
         (tmp_path / "D3_mash" / "std" / "mash.msh").write_bytes(b"msh")
         selections = resolve_selections(["mash:std"], ["mash"])
         assert selections["mash"][0].path == tmp_path / "D3_mash" / "std"
+
+
+class TestRegistryEdges:
+    def test_unknown_mode_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError, match="does not support named databases"):
+            resolve_db("kraken2", "std", root=tmp_path)
+
+    def test_no_active_database_mode_is_rejected(self):
+        with pytest.raises(ValueError, match="no mode in this invocation supports"):
+            resolve_selections(["std"], ["bogus"])
+
+    def test_bad_metadata_yaml_is_invalid_not_a_crash(self, tmp_path):
+        entry = tmp_path / "D5_gtdbtk" / "bad"
+        entry.mkdir(parents=True)
+        (entry / "metadata.yaml").write_text("{not yaml")
+        assert layout_valid("gtdbtk", entry) is False
+
+    def test_relative_data_path_is_resolved(self, tmp_path):
+        entry = tmp_path / "D5_gtdbtk" / "relative"
+        data = entry / "data"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        (entry / "metadata.yaml").write_text("data_path: data\n")
+        assert layout_valid("gtdbtk", entry) is True

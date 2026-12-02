@@ -1,6 +1,6 @@
 # Installation
 
-Install the Python package, provision the database tiers, and inspect the
+Install the Python package, provision the database layers, and inspect the
 bundled marker database.
 
 <div class="grid cards" markdown>
@@ -17,7 +17,7 @@ bundled marker database.
 
     ---
 
-    Choose and provision the panel, mash, and sourmash tiers.
+    Choose and provision the ani, mash, sourmash, and gtdbtk layers.
 
     [Databases](databases.md)
 

@@ -2,58 +2,62 @@
 
 **English** | [简体中文](https://indexofire.github.io/gside/zh/usage/custom-databases/)
 
-`gside` modes draw on databases. Besides the bundled/setup tiers
-(`D1_marker`, `D2_ani`, `D3_mash`, `D4_sourmash`), every database-capable
-mode — `marker`, `ani`, `mash`, `sourmash` — accepts additional
+`gside` layers draw on databases. Besides the bundled/setup layers
+(`D1_marker`, `D2_ani`, `D3_mash`, `D4_sourmash`, `D5_gtdbtk`), every layer
+— `marker`, `ani`, `mash`, `sourmash`, `gtdbtk` — accepts additional
 named databases, and one identification run can select several of them.
 
 ## Selecting databases
 
-`scan` takes repeatable `-d/--db [MODE:]NAME` values. A value resolves as:
+`scan` takes repeatable `-d/--db [LAYER:]NAME` values. A value resolves as:
 
 1. an existing directory path → used directly;
-2. a name under `data/db/<family>/<name>/` (see below);
-3. the reserved name `default` → the mode's bundled tier.
+2. a name under `data/db/D<layer>/<name>/` (see below);
+3. the reserved name `default` → the layer's default database.
 
 ```bash
-# one named marker database (single mode: the MODE: prefix is optional)
+# one named marker database (single layer: the LAYER: prefix is optional)
 gside scan sample.fna -m marker -d food
 
 # two marker databases in one run: rules and hits are pooled and arbitrated
 gside scan sample.fna -m marker -d food -d lab2026
 
-# combined modes need qualified names
-gside scan sample.fna -m marker+panel -d marker:food -d panel:lab2026
+# combined layers need qualified names
+gside scan sample.fna -m marker+ani -d marker:food -d ani:lab2026
 
-# a directory path also works (validated per family layout)
-gside scan sample.fna -m panel -d /opt/dbs/my-panel
+# a directory path also works (validated per layer layout)
+gside scan sample.fna -m ani -d /opt/dbs/my-panel
+
+# GTDB-Tk releases live in D5 and are selected the same way
+gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 ```
 
 `--marker-db PATH` remains as a compatibility alias for `-d marker:PATH`.
 
-### Family directories
+### Layer directories
 
-Named databases live under the mode's family directory inside the database
-root (`data/db/` unless `--db-dir` moves it):
+Named databases live under the layer directory inside the database root
+(`data/db/` unless `--db-dir` moves it):
 
 ```text
 data/db/
-├── D1_marker/               # marker tier: one subdirectory per database
+├── D1_marker/               # marker layer: one subdirectory per database
 │   ├── default/             # bundled default (markers.fasta + rules + blastdb)
 │   └── cpin/                # bundled CPIN extension (ships with gside)
-├── D2_ani/                  # panel tier (default/ holds panel.sketch; genomes/ is build input)
-│   └── <name>/              # your named panel databases
-├── D3_mash/                 # mash tier (default/mash.msh; <name>/ for more)
-└── D4_sourmash/             # sourmash tier (default/; <name>/ for more)
+├── D2_ani/                  # ANI layer (default/ holds panel.sketch; genomes/ is build input)
+│   └── <name>/              # your named ANI databases
+├── D3_mash/                 # mash layer (default/mash.msh; <name>/ for more)
+├── D4_sourmash/             # sourmash layer (default/; <name>/ for more)
+└── D5_gtdbtk/               # GTDB-Tk layer (default -> external data; <name>/ for more)
 ```
 
-Every mode owns exactly one tier directory, and databases live inside it —
+Every layer owns exactly one directory, and databases live inside it —
 one subdirectory per database, `default` plus any named ones. The
-`(mode, name)` pair is unique because names cannot repeat inside a single
-directory. The `-d MODE:` prefix takes the mode name (`panel:lab`) or its
-alias (`ani:lab`) — they resolve identically.
+`(layer, name)` pair is unique because names cannot repeat inside a single
+directory. The `-d LAYER:` prefix takes the canonical layer name (`ani:lab`);
+legacy `panel:`/`mash_refseq:` spellings still normalize to `ani:`/`mash:`.
 
-**Multiple bundled databases per mode** ship exactly like user databases,
+**Multiple bundled databases per layer** ship exactly like user databases,
 as sibling subdirectories of `default/` — `D1_marker/cpin` is the shipped
 example (git-tracked, validated by the same layout rules). Add yours next to
 it (`D1_marker/my-panel/`) or point `-d` at any directory path.
@@ -68,7 +72,7 @@ gside scan -m marker -d cpin sample.fna              # auto: cpin + default
 gside scan -m marker -d default -d cpin sample.fna   # explicit merge
 ```
 
-Without `extends`, an explicit `-d` selection replaces the default tier —
+Without `extends`, an explicit `-d` selection replaces the default database —
 `-d cpin` alone would run ONLY the cpin rules (34 rules), so default species
 such as Shigella, Citrobacter, M. tuberculosis and C. pneumoniae would slip
 through. `extends` makes the extension
@@ -79,19 +83,22 @@ strict isolation, point `--marker-db` at a copy without the `extends` key.
 
 `gside db list` / `gside db status` enumerate them: every database `-d`
 can select appears as a `MODE / DATABASE` row (JSON: `modes`, plus
-installable `tiers`). Modes without local databases
-(`gtdbtk`) reject `-d` with an actionable error.
+installable layer metadata). All five layers support `-d`, including
+`gtdbtk` (D5 entries are symlinks or `metadata.yaml` pointers to external
+GTDB-Tk data).
 
 ### Merge semantics
 
-Selecting several databases of one mode runs **all** of them and merges:
+Selecting several databases of one layer runs **all** of them and merges:
 
 - `marker`: rules from every database compete over pooled hits — equivalent
   to one merged database. Control genes and reads defaults merge first-wins
   (selection order).
-- `panel` / `mash_refseq` / `sourmash`: each database is searched; hits are
+- `ani` / `mash` / `sourmash`: each database is searched; hits are
   pooled and re-ranked, and the verdict is derived once from the global best
   hit. Taxa maps merge first-wins.
+- `gtdbtk`: each GTDB-Tk release is run; the highest-confidence call wins
+  (first wins ties) and every consulted release is listed in `databases`.
 
 The method's `database` field reports the joined provenance
 (`{"name": "food+lab2026", ...}`) and a `databases` array lists each
@@ -221,7 +228,7 @@ gside scan sample.fna -m marker -d food -d lab2026
 ```
 
 `--marker-db` affects only the marker method when used with a combined mode
-such as `-m marker+sourmash`; the other methods keep using their tiers. The
+such as `-m marker+sourmash`; the other methods keep using their layers. The
 same holds for `--db marker:food`.
 
 `--auto-setup` never installs custom databases. The custom DB is user-managed;
@@ -256,10 +263,11 @@ with `+` when several databases ran), so downstream JSON remains traceable.
 
 ## Limits
 
-- Named databases are supported for `marker`, `panel`, `mash_refseq`, and
-  `sourmash`; `gtdbtk` (external GTDB-Tk database) does not accept `-d`.
-- `db setup -d marker|ani|mash|sourmash` installs a mode's default
-  (its tier); `-t/--tier` remains as the legacy spelling.
+- Named databases are supported for all five layers: `marker`, `ani`,
+  `mash`, `sourmash`, and `gtdbtk` (D5 entries point at external GTDB-Tk
+  data).
+- `db setup -d marker|ani|mash|sourmash|gtdbtk` installs a layer's default
+  database; `-t/--tier` remains as the legacy spelling.
 - Custom databases do not participate in `db setup` / `db status`; `db list`
   shows named databases, `db validate` checks marker layouts.
 - The default gseek path and the shadow comparison use the same custom FASTA;

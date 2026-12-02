@@ -2,62 +2,67 @@
 
 [English](https://indexofire.github.io/gside/usage/custom-databases/) | **简体中文**
 
-`gside` 的各模式依赖数据库。除内置/安装的 tier（`D1_marker`、`D2_ani`、
-`D3_mash`、`D4_sourmash`）外,所有支持本地数据库的模式 —— `marker`、
-`ani`、`mash`、`sourmash` —— 都可以添加命名数据库,并且一次鉴定
+`gside` 的各层依赖数据库。除内置/安装的层（`D1_marker`、`D2_ani`、
+`D3_mash`、`D4_sourmash`、`D5_gtdbtk`）外，所有层 —— `marker`、
+`ani`、`mash`、`sourmash`、`gtdbtk` —— 都可以添加命名数据库，并且一次鉴定
 可以选择其中的多个。
 
 ## 选择数据库
 
-`scan` 接受可重复的 `-d/--db [MODE:]NAME` 参数,取值按以下顺序解析:
+`scan` 接受可重复的 `-d/--db [LAYER:]NAME` 参数，取值按以下顺序解析：
 
-1. 已存在的目录路径 → 直接使用;
-2. `data/db/<family>/<name>/` 下的命名库(见下);
-3. 保留名 `default` → 该模式的内置 tier。
+1. 已存在的目录路径 → 直接使用；
+2. `data/db/D<layer>/<name>/` 下的命名库（见下）；
+3. 保留名 `default` → 该层的默认数据库。
 
 ```bash
-# 单模式时 MODE: 前缀可省略
+# 单层时 LAYER: 前缀可省略
 gside scan sample.fna -m marker -d food
 
-# 一次跑两个 marker 库:规则与命中合并后统一仲裁
+# 一次跑两个 marker 库：规则与命中合并后统一仲裁
 gside scan sample.fna -m marker -d food -d lab2026
 
-# 组合模式必须带前缀
-gside scan sample.fna -m marker+panel -d marker:food -d panel:lab2026
+# 组合层必须带前缀
+gside scan sample.fna -m marker+ani -d marker:food -d ani:lab2026
 
-# 目录路径也可以(按 family 布局校验)
-gside scan sample.fna -m panel -d /opt/dbs/my-panel
+# 目录路径也可以（按层布局校验）
+gside scan sample.fna -m ani -d /opt/dbs/my-panel
+
+# GTDB-Tk 版本同样从 D5 选择
+gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 ```
 
 `--marker-db PATH` 保留为 `-d marker:PATH` 的兼容别名。
 
-### family 目录
+### 层目录
 
-命名数据库放在数据库根目录(`data/db/`,`--db-dir` 可整体移动)下各模式的
-family 子目录中:
+命名数据库放在数据库根目录（`data/db/`，`--db-dir` 可整体移动）下各层的
+目录中：
 
 ```text
 data/db/
-├── D1_marker/               # marker tier:一个子目录一个数据库
-│   ├── default/             # 随包默认库(markers.fasta + 规则 + blastdb)
+├── D1_marker/               # marker 层：一个子目录一个数据库
+│   ├── default/             # 随包默认库（markers.fasta + 规则 + blastdb）
 │   └── cpin/                # 随包发行的 CPIN 扩展库
-├── D2_ani/                  # panel tier(default/ 存 sketch;genomes/ 为构建输入)
-│   └── <name>/              # 你的命名 panel 库
-├── D3_mash/                 # mash tier(default/mash.msh;<name>/ 放更多)
-└── D4_sourmash/             # sourmash tier(default/;<name>/ 放更多)
+├── D2_ani/                  # ANI 层（default/ 存 sketch；genomes/ 为构建输入）
+│   └── <name>/              # 你的命名 ANI 库
+├── D3_mash/                 # mash 层（default/mash.msh；<name>/ 放更多）
+├── D4_sourmash/             # sourmash 层（default/；<name>/ 放更多）
+└── D5_gtdbtk/               # GTDB-Tk 层（default -> 外部数据；<name>/ 放更多）
 ```
 
-每个模式独占一个 tier 目录,数据库放在其**内部**——一个子目录一个库,
-`default` 加任意命名库。目录内名字唯一,因此 (模式, 库名) 天然不重复。
-`-d MODE:` 前缀接受模式名(`panel:lab`)或别名(`ani:lab`),二者等价。
+每个层独占一个目录，数据库放在其**内部**——一个子目录一个库，
+`default` 加任意命名库。目录内名字唯一，因此（层，库名）天然不重复。
+`-d LAYER:` 前缀接受规范层名（`ani:lab`）；旧的 `panel:`/`mash_refseq:`
+写法仍会归一化为 `ani:`/`mash:`。
 
-**一个模式多个 bundled 数据库的存放约定。** 其余 bundled 库与用户库
-同格式,作为 `default/` 的兄弟子目录发行——`D1_marker/cpin` 即随包示例
-(git 跟踪,同一套布局校验)。你的库放在旁边(`D1_marker/my-panel/`),
+**一个层多个 bundled 数据库的存放约定。** 其余 bundled 库与用户库
+同格式，作为 `default/` 的兄弟子目录发行——`D1_marker/cpin` 即随包示例
+（git 跟踪，同一套布局校验）。你的库放在旁边（`D1_marker/my-panel/`），
 或 `-d` 直接指向任意目录路径。
 
 **用 `extends` 组合数据库**:marker 数据库可在 `metadata.yaml` 里声明
-`extends: <名字>`,运行时自动把同 tier 目录下的兄弟库池化进来。随包的
+`extends: <名字>`,运行时自动把同层目录下的兄弟库池化进来。随包的
 `cpin` 声明了 `extends: default`,因此下面两种调用**完全等价**:
 
 ```bash
@@ -73,18 +78,20 @@ gside scan -m marker -d default -d cpin sample.fna   # 显式合并
 用 `--marker-db` 指向一份去掉 `extends` 键的拷贝。
 
 `gside db list` / `gside db status` 会枚举它们:`-d` 可选的每个数据库都
-以 `MODE / DATABASE` 行出现(JSON 为 `modes`,另附可安装的 `tiers`)。
-没有本地数据库的模式
-(`gtdbtk`)传入 `-d` 会得到可操作的报错。
+以 `MODE / DATABASE` 行出现(JSON 为 `modes`,另附可安装的层元数据)。
+五个层都支持 `-d`,包括 `gtdbtk`(D5 条目是指向外部 GTDB-Tk 数据的
+软链接或 `metadata.yaml` 指针)。
 
 ### 合并语义
 
-同一模式选中多个数据库时会**全部运行**并合并:
+同一层选中多个数据库时会**全部运行**并合并:
 
 - `marker`:各库规则在合并后的命中上共同竞争 —— 等价于一个合并数据库。
   对照基因与 reads 默认值按选择顺序 first-wins 合并。
-- `panel` / `mash_refseq` / `sourmash`:逐库检索,命中合并重排,判定由
+- `ani` / `mash` / `sourmash`:逐库检索,命中合并重排,判定由
   全局最优命中一次导出。taxa 映射 first-wins 合并。
+- `gtdbtk`:每个 GTDB-Tk 版本都运行;置信度最高的判定胜出(并列时取
+  第一个),`databases` 列出每个参与的版本。
 
 方法的 `database` 字段报告合并后的溯源(`{"name": "food+lab2026", ...}`),
 `databases` 数组列出每个参与的库(name/version/path)。单选时输出与单库
@@ -211,7 +218,7 @@ gside scan sample.fna -m marker -d food -d lab2026
 ```
 
 在 `-m marker+sourmash` 这类组合模式中，`--marker-db` 只影响 marker 方法，其他
-方法仍使用各自 tier。`--db marker:food` 同理。
+方法仍使用各自层。`--db marker:food` 同理。
 
 `--auto-setup` 不会安装自定义数据库；自定义库由用户管理，支持用 `db validate`
 检查。
@@ -244,8 +251,8 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
 
 ## 限制
 
-- 命名数据库支持 `marker`、`ani`、`mash`、`sourmash`；`gtdbtk`
-  （外部 GTDB-Tk 库）不接受 `-d`。
+- 五个层都支持命名数据库：`marker`、`ani`、`mash`、`sourmash`、
+  `gtdbtk`（D5 条目指向外部 GTDB-Tk 数据）。
 - 自定义库不参与 `db setup` / `db status`；`db list` 会列出命名库，
   `db validate` 校验 marker 布局。
 - 默认 gseek 路径与 shadow 对比使用同一个自定义 FASTA；legacy BLAST 路径使用自定义索引。

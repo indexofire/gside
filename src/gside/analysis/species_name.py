@@ -4,7 +4,7 @@ bacmap (the downstream consumer) matches species labels with
 ``[A-Za-z]+(?:_[A-Za-z0-9]+)+`` and derives three-letter species codes from the
 first two tokens, so every tier must emit ``Genus_species``:
 
-* panel / mash_refseq — ``Streptococcus agalactiae 2603V/R`` → ``Streptococcus_agalactiae``
+* ani / mash — ``Streptococcus agalactiae 2603V/R`` → ``Streptococcus_agalactiae``
 * sourmash — ``...;s__Vibrio parahaemolyticus`` → ``Vibrio_parahaemolyticus``
 * gtdbtk — ``Vibrio cholerae`` → ``Vibrio_cholerae``
 * marker — already registry labels (``Salmonella_enterica``,

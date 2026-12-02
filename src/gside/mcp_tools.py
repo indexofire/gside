@@ -112,7 +112,7 @@ def _tool_db_setup(arguments: dict[str, Any]) -> str:
     from gside.cli import TIERS
 
     if tier not in TIERS:
-        raise ValueError(f"tier must be one of {', '.join(TIERS)}: got {tier}")
+        raise ValueError(f"layer must be one of {', '.join(TIERS)}: got {tier}")
     source = _optional_string(arguments, "source") or ""
     from gside.db import db_setup
 

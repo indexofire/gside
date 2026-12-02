@@ -48,7 +48,7 @@ Example with `-m marker` (marker results are flat; no `result` wrapper):
 }
 ```
 
-The ANI modes (`panel`, `mash_refseq`) and `sourmash` instead nest their
+The ANI modes (`ani`, `mash`) and `sourmash` instead nest their
 findings under a `result` object, as the `all` example below shows.
 
 Marker results additionally carry the reads-mode depth gate fields
@@ -81,10 +81,10 @@ A single-database selection (the default) omits `databases` entirely.
   "contigs": "/path/to/contigs.fasta",
   "methods": {
     "marker": {},
-    "panel": {
-      "method": "panel",
+    "ani": {
+      "method": "ani",
       "database": {
-        "name": "D2_ani",
+        "name": "default",
         "version": "e5f6g7h8"
       },
       "result": {
@@ -104,15 +104,15 @@ A single-database selection (the default) omits `databases` entirely.
         ]
       }
     },
-    "mash_refseq": {}
+    "mash": {}
   },
   "verdict": {
     "species": "Campylobacter_jejuni",
     "display_name": "Campylobacter jejuni",
     "strain": "subsp. jejuni NCTC 11168",
     "confidence": "high",
-    "basis": ["panel"],
-    "supporting": ["mash_refseq"],
+    "basis": ["ani"],
+    "supporting": ["mash"],
     "agreement": "2/2",
     "scope": "species",
     "alternatives": [],
@@ -193,8 +193,8 @@ per sample instead of nested objects.
 | `methods.<mode>.confidence` | str | high / medium / low |
 | `methods.<mode>.error` | str | Method execution error (only on failure) |
 | `methods.<mode>.suggested_command` | str | Fix-up command when the error is a missing database |
-| `methods.<mode>.missing_tier` | str | Tier to provision (`panel`, `mash`, `sourmash`) |
-| `methods.<mode>.estimated_size` | str | Approximate download size for that tier |
+| `methods.<mode>.missing_tier` | str | Layer to provision (`marker`, `ani`, `mash`, `sourmash`, `gtdbtk`) |
+| `methods.<mode>.estimated_size` | str | Approximate download size for that layer |
 | `verdict.species` | str | Final arbitrated call (canonical `Genus_species`) |
 | `verdict.display_name` | str | Same call with spaces (`Escherichia coli`) |
 | `verdict.strain` | str \| null | Strain of the winning method, if any |
@@ -227,8 +227,8 @@ genus, or a close-relative complex.
 | Tier | Raw tool label | `species` |
 |---|---|---|
 | marker | `Streptococcus_agalactiae` | `Streptococcus_agalactiae` (unchanged) |
-| panel | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
-| mash_refseq | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
+| ani | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
+| mash | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
 | sourmash | `...;s__Vibrio parahaemolyticus` | `Vibrio_parahaemolyticus` |
 | gtdbtk | `Vibrio cholerae` | `Vibrio_cholerae` |
 
@@ -242,7 +242,7 @@ to `strain`.
 Species-group placeholders (`Campylobacter sp.`) and `Unknown` are emitted as
 `Unknown`.
 
-## ANI-Specific Fields (panel / mash_refseq)
+## ANI-Specific Fields (ani / mash)
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -259,7 +259,7 @@ Species-group placeholders (`Campylobacter sp.`) and `Unknown` are emitted as
 | `result.gather_partition` | list | Per-match `species` / `f_unique_weighted` / `ani` |
 | `result.flags` | list[str] | `possible_mixture` when >=2 distinct species each reach 10% with ANI >= 93 |
 
-Confidence follows the containment ANI (95/93 bands, same as panel). If the
+Confidence follows the containment ANI (95/93 bands, same as ani). If the
 gather CSV has no ANI column, the hash-fraction fallback (0.90/0.70) applies.
 
 ## Genome Quality Output (`gside validate`)

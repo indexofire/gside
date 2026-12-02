@@ -6,7 +6,7 @@ gside 的鉴定按证据强度分层，高层优先于低层（记录不致命�
 
 ```
 L3  gtdbtk（GTDB-Tk 系统发育 placement）      [layer=3]
-L2  panel skani / mash_refseq / sourmash    [layer=2]
+L2  ani skani / mash / sourmash        [layer=2]
 L1  marker 靶基因组合规则                    [layer=1]
 ```
 
@@ -21,14 +21,14 @@ gside scan contigs.fna -m all                 # 全部基因组层
 
 | 模式 | FASTA | FASTQ | 数据库 |
 |---|---|---|---|
-| `marker` | ✅ | ✅ | mini（随包） |
-| `panel` | ✅ | ❌ | panel（约 130MB sketch） |
-| `mash_refseq` | ✅ | ✅ | mash（约 179MB） |
-| `sourmash` | ✅ | ✅ | sourmash（约 3.9GB） |
-| `gtdbtk` | ✅ | ❌ | 外部 GTDB-Tk 库 |
-| `all`（单菌株） | ✅ | ❌ | 全部基因组层 |
+| `marker` | ✅ | ✅ | marker（D1，随包） |
+| `ani` | ✅ | ❌ | ani（D2，约 130MB sketch） |
+| `mash` | ✅ | ✅ | mash（D3，约 179MB） |
+| `sourmash` | ✅ | ✅ | sourmash（D4，约 3.9GB） |
+| `gtdbtk` | ✅ | ❌ | gtdbtk（D5，外部 GTDB-Tk 库） |
+| `all`（单菌株） | ✅ | ❌ | 全部单菌株层 |
 
-`all` 含 `panel`/`gtdbtk`（仅组装），读段请显式组合（如
+`all` 含 `ani`/`gtdbtk`（仅组装），读段请显式组合（如
 
 ## L1: marker（靶基因组合）
 
@@ -78,11 +78,11 @@ breadth = 所有 primary 比对的参考区间并集 / 基因长度（与 gspec 
 ### 适用场景
 
 - 快速初筛（分钟级）
-- 无需大数据库（mini tier 内置）
+- 无需大数据库（marker 层内置）
 - 近缘种丰富的属（沙门菌/大肠/弯曲菌等）需配合 L2 确认（marker 已将沙门菌
   判到种级：`Salmonella_enterica` 与 `Salmonella_bongori`）
 
-## L2: panel（ANI 精选面板）
+## L2: ani（ANI 精选面板）
 
 ### 原理
 
@@ -100,9 +100,9 @@ skani 对 contigs 与精选参考面板（291 基因组，30 启用物种）做�
 
 - 精确物种确认（亚种级分辨率）
 - 近缘种区分（marker 层无法判别时）
-- 需 panel tier 数据库（~130MB）
+- 需 ani 层数据库（~130MB）
 
-## L2: mash_refseq（MinHash 距离）
+## L2: mash（MinHash 距离）
 
 ### 输入：读段或组装
 
@@ -110,7 +110,7 @@ skani 对 contigs 与精选参考面板（291 基因组，30 启用物种）做�
 含量估计基因组大小），再把读段 sketch 与参考 sketch 比较。Mash 论文报告：对
 未组装读段（含高错误率 Nanopore）可正确判定**种**，但最佳**菌株**常出错；
 官方文档建议 10×–100× 覆盖，且距离会随覆盖度/错误率升高（D ≈ 1 - ANI 是在
-组装上标定的）。因此 reads 上的 `mash_refseq` 应视为种级筛查，而非组装级 ANI。
+组装上标定的）。因此 reads 上的 `mash` 应视为种级筛查，而非组装级 ANI。
 读段的 containment 筛查是另一个工具 `mash screen`。
 
 ### 原理
@@ -129,7 +129,7 @@ mash 对 contigs 与 RefSeq 全库 sketch（mash.msh，~179MB）做 MinHash 距�
 
 - 广谱筛查（覆盖 RefSeq 全部原核生物）
 - 快速（秒级）
-- 精度低于 panel ANI（MinHash 是估算）
+- 精度低于 ani ANI（MinHash 是估算）
 
 ## L2: sourmash（GTDB gather）
 
@@ -148,7 +148,7 @@ sourmash gather 对查询做最小集合覆盖（containment），基于 GTDB �
 
 ### 判定阈值
 
-置信度取自 gather 的 containment ANI（`average_containment_ani`），与 panel
+置信度取自 gather 的 containment ANI（`average_containment_ani`），与 ani
 层共用 95/93 分界：
 
 | Containment ANI | 判定 |
@@ -193,8 +193,9 @@ GTDB-Tk 视为最高权威层：`gtdbtk` 的判定优先于任何 L2 ANI/MinHash
 
 ### 依赖
 
-- 外部安装的 GTDB-Tk（`gside db setup` 不负责安装）：PATH 中的 `gtdbtk`
-  二进制 + 通过 `GTDBTK_DATA_PATH`（或 `GTDBDB`）指定的参考库——见
+- 外部安装的 GTDB-Tk：PATH 中的 `gtdbtk` 二进制 + 参考数据。可把一个或多个
+  版本注册到 `D5_gtdbtk`（`gside db setup --tier gtdbtk --source <data-dir>`）；
+  没有 D5 条目时直接使用 `GTDBTK_DATA_PATH`（或 `GTDBDB`）——见
   https://ecogenomics.github.io/GTDBTk/
 - 较慢：每基因组分钟级（MAFFT + pplacer）；可用 `-t/--threads` 提线程
 
@@ -206,18 +207,18 @@ GTDB-Tk 视为最高权威层：`gtdbtk` 的判定优先于任何 L2 ANI/MinHash
 
 ## all 模式（多法仲裁）
 
-运行全部 5 种方法（marker + panel + mash_refseq + sourmash + gtdbtk），
+运行全部 5 种方法（marker + ani + mash + sourmash + gtdbtk），
 按层级仲裁取最优：
 
 ```
-L3（gtdbtk）优先于 L2（panel/mash_refseq/sourmash）优先于 L1（marker）：
+L3（gtdbtk）优先于 L2（ani/mash/sourmash）优先于 L1（marker）：
 先比较层级，再比较置信度。
 ```
 
 单个方法失败不会终止整体流程，错误信息写入该方法结果
 （`methods.<mode>.error`）。缺库错误额外携带结构化字段
 （`missing_tier`、`suggested_command`、`estimated_size`）；加上
-`--auto-setup` 后 gside 会自行安装该 tier 并对该方法重试一次。
+`--auto-setup` 后 gside 会自行安装该层并对该方法重试一次。
 
 `gtdbtk` 包含在 `all` 内但较慢（每基因组分钟级）——追求速度时请显式
 指定 `-m` 跳过。
@@ -235,15 +236,15 @@ gside scan contigs.fna -m all
     "display_name": "Campylobacter jejuni",
     "strain": "subsp. jejuni NCTC 11168",
     "confidence": "high",
-    "basis": ["panel"],
+    "basis": ["ani"],
     "supporting": ["marker"],
     "agreement": "2/3"
   },
   "methods": {
     "marker": { "species": "Campylobacter_jejuni", ... },
-    "panel": { "result": { "species": "Campylobacter_jejuni", "species_raw":
+    "ani": { "result": { "species": "Campylobacter_jejuni", "species_raw":
       "Campylobacter jejuni subsp. jejuni NCTC 11168", "ani": 100.0, ... } },
-    "mash_refseq": { "result": { "species": "...", ... } },
+    "mash": { "result": { "species": "...", ... } },
     "sourmash": { "result": { "species": "...", ... } },
     "gtdbtk": { "result": { "species": "...", "classification": "...", ... } }
   }
@@ -259,10 +260,10 @@ gside scan contigs.fna -m all
 | 场景 | 推荐 mode | 理由 |
 |---|---|---|
 | 快速初筛 | `marker` | 最快，零外部依赖 |
-| 精确鉴定 | `panel` | ANI 金标准 |
-| 广谱筛查 | `mash_refseq` | 覆盖全 RefSeq |
+| 精确鉴定 | `ani` | ANI 金标准 |
+| 广谱筛查 | `mash` | 覆盖全 RefSeq |
 | GTDB 体系对齐 | `sourmash` | gather/containment，可提示混合样本 |
 | 权威 placement | `gtdbtk` | GTDB 树系统发育 placement（慢） |
 | 综合判定 | `all` | 多法互补 + 仲裁 |
-| 近缘种区分 | `panel` 或 `all` | marker 可能交叉反应 |
+| 近缘种区分 | `ani` 或 `all` | marker 可能交叉反应 |
 

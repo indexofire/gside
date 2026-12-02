@@ -7,7 +7,7 @@ override lower ones:
 
 ```
 L3  gtdbtk (GTDB-Tk phylogenetic placement)                        [authority=3]
-L2  panel (skani) / mash_refseq (mash) / sourmash (GTDB gather)   [authority=2]
+L2  ani (skani) / mash (MinHash) / sourmash (GTDB gather)         [authority=2]
 L1  marker target gene combination rules                          [authority=1]
 ```
 
@@ -16,19 +16,20 @@ L1  marker target gene combination rules                          [authority=1]
 
 ```bash
 gside scan contigs.fna -m marker+sourmash     # just those two, arbitrated
-gside scan contigs.fna -m all                 # every genome tier
+gside scan contigs.fna -m all                 # every isolate layer
 ```
 
 | Mode | FASTA | FASTQ | Database |
 |---|---|---|---|
-| `marker` | ✅ | ✅ | mini (bundled) |
-| `panel` | ✅ | ❌ | panel (~130MB sketch) |
-| `mash_refseq` | ✅ | ✅ | mash (~179MB) |
-| `sourmash` | ✅ | ✅ | sourmash (~3.9GB) |
-| `gtdbtk` | ✅ | ❌ | external GTDB-Tk DB |
-| `all` (isolate) | ✅ | ❌ | every genome tier |
+| `marker` | ✅ | ✅ | marker (D1, bundled) |
+| `ani` | ✅ | ❌ | ani (D2, ~130MB sketch) |
+| `mash` | ✅ | ✅ | mash (D3, ~179MB) |
+| `sourmash` | ✅ | ✅ | sourmash (D4, ~3.9GB) |
+| `gtdbtk` | ✅ | ❌ | gtdbtk (D5, external GTDB-Tk DB) |
+| `all` (isolate) | ✅ | ❌ | every isolate layer |
 
-`all` includes `panel`/`gtdbtk` (assembly-only), so a read set needs an
+`all` includes `ani`/`gtdbtk` (assembly-only), so a read set needs an
+explicit combination (for example `-m marker+mash`).
 
 ## L1: marker (Target Gene Combination)
 
@@ -86,12 +87,12 @@ genes are not assembled first, so a read set is never turned into contigs.
 ### Use Cases
 
 - Rapid initial screening (minutes)
-- No large database needed (mini tier bundled)
+- No large database needed (marker layer bundled)
 - Species-rich genera (Salmonella/E.coli/Campylobacter) should confirm with L2
   (marker already resolves *Salmonella* to the species level:
   `Salmonella_enterica` vs `Salmonella_bongori`)
 
-## L2: panel (ANI Curated Panel)
+## L2: ani (ANI Curated Panel)
 
 ### Principle
 
@@ -110,9 +111,9 @@ reference panel (291 genomes, 30 enabled pathogen species).
 
 - Precise species confirmation (subspecies resolution)
 - Near-relative discrimination (when marker layer cannot distinguish)
-- Requires panel tier database (~130MB)
+- Requires ani layer database (~130MB)
 
-## L2: mash_refseq (MinHash Distance)
+## L2: mash (MinHash Distance)
 
 ### Inputs: reads or assemblies
 
@@ -123,7 +124,7 @@ The Mash paper reports correct **species** calls from unassembled reads
 (including noisy Nanopore), but the best-hit **strain** was often wrong;
 mash's own docs recommend 10x-100x coverage, and the distance inflates with
 coverage/error rate (D ≈ 1 - ANI is calibrated on assemblies). Treat
-`mash_refseq` on reads as a species-level screen, not an assembly-grade ANI.
+`mash` on reads as a species-level screen, not an assembly-grade ANI.
 Containment screening of reads is `mash screen`, a different tool.
 
 ### Principle
@@ -143,7 +144,7 @@ for FASTQ) and the entire RefSeq sketch (~179MB).
 
 - Broad-spectrum screening (covers all RefSeq prokaryotes)
 - Fast (seconds)
-- Lower precision than panel ANI (MinHash is an estimate)
+- Lower precision than ani ANI (MinHash is an estimate)
 
 ## L2: sourmash (GTDB gather)
 
@@ -167,7 +168,7 @@ taxonomic framework.
 ### Thresholds
 
 Confidence comes from the gather containment ANI (`average_containment_ani`),
-using the same 95/93 bands as the panel layer:
+using the same 95/93 bands as the ani layer:
 
 | Containment ANI | Call |
 |-----------------|------|
@@ -213,9 +214,10 @@ L2 ANI/MinHash call regardless of the lower layer's confidence.
 
 ### Requirements
 
-- External GTDB-Tk install (not provisioned by `gside db setup`): the
-  `gtdbtk` binary on PATH plus the reference database via `GTDBTK_DATA_PATH`
-  (or `GTDBDB`) — see https://ecogenomics.github.io/GTDBTk/
+- External GTDB-Tk install: the `gtdbtk` binary on PATH plus reference data.
+  Register one or more releases under `D5_gtdbtk` (`gside db setup --tier
+  gtdbtk --source <data-dir>`); without a D5 entry, `GTDBTK_DATA_PATH` (or
+  `GTDBDB`) is used directly — see https://ecogenomics.github.io/GTDBTk/
 - Slow: minutes per genome (MAFFT + pplacer); pass `-t/--threads` through
 
 ### Use Cases
@@ -230,10 +232,10 @@ Runs all available methods and arbitrates. A single-method failure does not
 abort the run: the error goes into that method's JSON entry and arbitration
 uses the methods that succeeded. Missing-database errors carry structured
 fields (`missing_tier`, `suggested_command`, `estimated_size`); with
-`--auto-setup` gside installs the tier itself and retries that method once.
+`--auto-setup` gside installs the layer itself and retries that method once.
 
 ```
-Layer 3 (gtdbtk) beats layer 2 (panel/mash_refseq/sourmash) beats layer 1 (marker);
+Layer 3 (gtdbtk) beats layer 2 (ani/mash/sourmash) beats layer 1 (marker);
 within the same layer, high > medium > low confidence.
 ```
 
@@ -253,15 +255,15 @@ Output includes all method results plus final verdict:
     "display_name": "Campylobacter jejuni",
     "strain": "subsp. jejuni NCTC 11168",
     "confidence": "high",
-    "basis": ["panel"],
+    "basis": ["ani"],
     "supporting": ["marker"],
     "agreement": "2/3"
   },
   "methods": {
     "marker": { "species": "Campylobacter_jejuni", "..." : "..." },
-    "panel": { "result": { "species": "Campylobacter_jejuni", "species_raw":
+    "ani": { "result": { "species": "Campylobacter_jejuni", "species_raw":
       "Campylobacter jejuni subsp. jejuni NCTC 11168", "ani": 100.0, "..." : "..." } },
-    "mash_refseq": { "result": { "species": "...", "..." : "..." } },
+    "mash": { "result": { "species": "...", "..." : "..." } },
     "sourmash": { "result": { "species": "...", "..." : "..." } },
     "gtdbtk": { "result": { "species": "...", "classification": "...", "..." : "..." } }
   }
@@ -278,10 +280,10 @@ Output includes all method results plus final verdict:
 | Scenario | Recommended mode | Rationale |
 |----------|-----------------|-----------|
 | Rapid screening | `marker` | Seconds, zero external dependencies |
-| Precise identification | `panel` | ANI gold standard |
-| Broad-spectrum scan | `mash_refseq` | Covers all RefSeq |
+| Precise identification | `ani` | ANI gold standard |
+| Broad-spectrum scan | `mash` | Covers all RefSeq |
 | GTDB-aligned call | `sourmash` | gather/containment under GTDB |
 | Authoritative placement | `gtdbtk` | Phylogenetic placement in the GTDB tree (slow) |
 | Comprehensive | `all` | Multi-method complementary + arbitration |
-| Near-relative discrimination | `panel` or `all` | marker may cross-react |
+| Near-relative discrimination | `ani` or `all` | marker may cross-react |
 

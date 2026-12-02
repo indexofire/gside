@@ -247,9 +247,9 @@ class TestDbCommands:
         # 会让就绪探测失败并走进真实网络下载路径——测试必须无网络）
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch").mkdir(parents=True)
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch" / "sketches.db").write_bytes(b"x")
-        assert CliRunner().invoke(main, ["db", "setup", "--tier", "panel"]).exit_code == 0
+        assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 0
         monkeypatch.setattr(dbmod, "db_setup", lambda tier, source: {"x": "ERROR: boom"})
-        assert CliRunner().invoke(main, ["db", "setup", "--tier", "panel"]).exit_code == 1
+        assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 1
 
 
 class TestIdentifyModes:
@@ -270,7 +270,9 @@ class TestIdentifyModes:
             smod, "identify_by_sourmash", lambda c, db_dir=None: _FakeResult("S", "high")
         )
         monkeypatch.setattr(
-            gmod, "identify_by_gtdbtk", lambda c, threads=4: _FakeResult("G", "high")
+            gmod,
+            "identify_by_gtdbtk",
+            lambda c, threads=4, db_dir=None, dbs=None: _FakeResult("G", "high"),
         )
         payload = climod._identify_one("x.fna", "all", None)
         assert set(payload["methods"]) == {"marker", "ani", "mash", "sourmash", "gtdbtk"}
@@ -420,11 +422,11 @@ class TestDbOutputFormats:
         result = CliRunner().invoke(main, ["db", "status", "--format", "json"])
         assert result.exit_code == 0
         payload = json.loads(result.output)
-        assert set(payload) == {"modes", "tiers", "root", "root_source"}
+        assert set(payload) == {"modes", "layers", "root", "root_source"}
         assert [d["name"] for d in payload["modes"]["marker"]] == ["default", "food"]
         assert payload["modes"]["marker"][0]["ready"] is True
         assert payload["modes"]["ani"][0]["ready"] is False
-        assert payload["tiers"]["panel"]["items"] == ["D2_ani"]
+        assert payload["layers"]["ani"]["items"] == ["D2_ani"]
 
     def test_status_table_default_has_borders_and_hint(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
@@ -434,7 +436,7 @@ class TestDbOutputFormats:
         assert "│ MODE" in result.output
         assert "┌" in result.output and "└" in result.output
         assert "ready" in result.output and "missing" in result.output
-        assert "gside db setup --tier <tier>" in result.output
+        assert "gside db setup --tier <layer>" in result.output
 
     def test_list_tsv(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
@@ -448,8 +450,8 @@ class TestDbOutputFormats:
         result = CliRunner().invoke(main, ["db", "list", "-f", "json"])
         assert result.exit_code == 0
         payload = json.loads(result.output)
-        assert payload["tiers"]["mini"]["items"] == ["D1_marker"]
-        assert payload["tiers"]["mini"]["inputs"] == "FASTA/FASTQ"
+        assert payload["layers"]["marker"]["items"] == ["D1_marker"]
+        assert payload["layers"]["marker"]["inputs"] == "FASTA/FASTQ"
         assert payload["modes"]["marker"][1]["name"] == "food"
 
 
@@ -836,13 +838,19 @@ class TestStructuredErrorFields:
     def test_helper_extracts_known_tiers(self):
         from gside.cli import _structured_missing_db_fields as fields
 
-        assert fields("panel db gone (run: gside db setup --tier panel)") == {
-            "suggested_command": "gside db setup --tier panel",
-            "missing_tier": "panel",
+        assert fields("ani db gone (run: gside db setup --tier ani)") == {
+            "suggested_command": "gside db setup --tier ani",
+            "missing_tier": "ani",
             "estimated_size": "~130MB sketch / ~1GB genomes",
         }
         assert fields("no setup hint here") == {}
         assert fields("(run: gside db setup --tier )") == {}
+        assert fields("missing (run: gside db setup --tier gtdbtk --source /x)") == {
+            "suggested_command": "gside db setup --tier gtdbtk",
+            "missing_tier": "gtdbtk",
+            "estimated_size": "~98GB (external)",
+            "help_url": "https://ecogenomics.github.io/GTDBTk/",
+        }
 
 
 class TestAutoSetup:
@@ -995,7 +1003,9 @@ class TestGtdbtkMode:
         monkeypatch.setattr(
             gmod,
             "identify_by_gtdbtk",
-            lambda c, threads=4: got.update(threads=threads) or _FakeResult("G", "high"),
+            lambda c, threads=4, db_dir=None, dbs=None: (
+                got.update(threads=threads) or _FakeResult("G", "high")
+            ),
         )
         payload = cli._identify_one("x.fna", "gtdbtk", None, threads=7)
         assert payload["methods"]["gtdbtk"]["species"] == "G"
@@ -1287,32 +1297,35 @@ class TestFinalCoverage:
 
 
 class TestDbSetupTargetResolution:
-    """-d/--db mode vocabulary maps to tiers; -t stays as legacy spelling."""
+    """-d/--db layer vocabulary maps to the same canonical tier names."""
 
     def test_mode_names_and_aliases_map_to_tiers(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        assert resolve(None, "marker") == "mini"
-        assert resolve(None, "panel") == "panel"
-        assert resolve(None, "ani") == "panel"
+        assert resolve(None, "marker") == "marker"
+        assert resolve(None, "ani") == "ani"
         assert resolve(None, "mash") == "mash"
-        assert resolve(None, "mash_refseq") == "mash"
         assert resolve(None, "sourmash") == "sourmash"
+        assert resolve(None, "gtdbtk") == "gtdbtk"
         assert resolve(None, "all") == "all"
-        assert resolve(None, "panel:default") == "panel"
+        assert resolve(None, "ani:default") == "ani"
+        # Legacy spellings still normalize for scripts written before the rename.
+        assert resolve(None, "mini") == "marker"
+        assert resolve(None, "panel") == "ani"
+        assert resolve(None, "mash_refseq") == "mash"
 
-    def test_legacy_tier_still_works_and_defaults_to_panel(self):
+    def test_legacy_tier_flag_and_default(self):
         from gside.cli import _resolve_setup_target as resolve
 
         assert resolve("sourmash", None) == "sourmash"
-        assert resolve(None, None) == "panel"
+        assert resolve(None, None) == "ani"
 
     def test_mutually_exclusive_flags(self):
         import click
 
         from gside.cli import _resolve_setup_target as resolve
 
-        result = resolve("panel", "marker")
+        result = resolve("ani", "marker")
         assert isinstance(result, click.UsageError)
         assert "mutually exclusive" in result.message
 
@@ -1325,14 +1338,10 @@ class TestDbSetupTargetResolution:
         assert isinstance(result, click.UsageError)
         assert "ambiguous" in result.message
 
-    def test_unknown_database_rejected(self):
-        import click
-
+    def test_gtdbtk_is_a_supported_layer(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        result = resolve(None, "gtdbtk")
-        assert isinstance(result, click.UsageError)
-        assert "unknown database" in result.message
+        assert resolve(None, "gtdbtk") == "gtdbtk"
 
     def test_cli_short_flag_installs_mode_default(self, monkeypatch):
         seen: dict[str, str] = {}
@@ -1341,7 +1350,7 @@ class TestDbSetupTargetResolution:
         monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": seen.update(tier=tier) or {})
         result = CliRunner().invoke(main, ["db", "setup", "-d", "marker"])
         assert result.exit_code == 0, result.output
-        assert seen["tier"] == "mini"
+        assert seen["tier"] == "marker"
 
     def test_setup_bad_db_prints_usage_error(self):
         result = CliRunner().invoke(main, ["db", "setup", "-d", "wat"])

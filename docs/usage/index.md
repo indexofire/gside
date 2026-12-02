@@ -33,7 +33,7 @@ identification modes.
 
     ---
 
-    Marker, panel, mash, sourmash, and GTDB-Tk workflows and thresholds.
+    Marker, ani, mash, sourmash, and GTDB-Tk workflows and thresholds.
 
     [Identification modes](modes.md)
 

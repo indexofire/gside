@@ -36,11 +36,11 @@ pip install -e .      # gside 本体（或直接 pip install gside）
 
 ```bash
 gside -V              # gside, version 0.2.5
-gside db status       # mini（D1_marker）必须是 ✅
+gside db status       # marker（D1_marker）必须是 ✅
 ```
 
-`db status` 会列出每个组件、所属 tier 与路径；❌ 表示缺失，可用
-`gside db setup --tier <tier>` 安装。
+`db status` 会列出每个数据库、所属层与路径；❌ 表示缺失，可用
+`gside db setup --tier <layer>` 安装。
 
 ## 4. 第一次鉴定（秒级）
 
@@ -48,7 +48,7 @@ gside db status       # mini（D1_marker）必须是 ✅
 gside scan contigs.fna
 ```
 
-- 默认模式是 `marker`（随包 mini 层，blastn）
+- 默认模式是 `marker`（随包 marker 层，blastn）
 - `scan` 会按扩展名推断 FASTA/FASTQ，并在**运行前**拒绝不匹配的模式
 - 输出是 stdout 上的一份 JSON：每个方法的 `methods` 加上 `verdict`
   （规范 `Genus_species`、置信度、basis、supporting、agreement）
@@ -67,7 +67,7 @@ gside scan contigs.fna -m all -j 8 -o run.tsv    # 批量 + 流式 TSV
 ```bash
 # 纯培养 / 单菌株测序读段
 gside scan reads.fq -m marker                    # minimap2，约 1× 覆盖即可
-gside scan reads.fq -m marker+mash_refseq
+gside scan reads.fq -m marker+mash
 
 # 双端：R1/R2（以及 _1/_2、.1/.2）是**一个**样本，不是两个
 gside scan S_R1.fq S_R2.fq -m marker

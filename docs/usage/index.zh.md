@@ -32,7 +32,7 @@
 
     ---
 
-    marker、panel、mash、sourmash 与 GTDB-Tk 工作流及阈值。
+    marker、ani、mash、sourmash 与 GTDB-Tk 工作流及阈值。
 
     [鉴定模式](modes.zh.md)
 

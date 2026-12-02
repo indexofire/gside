@@ -45,19 +45,19 @@ TOOLS: list[dict[str, object]] = [
     ),
     _tool_entry(
         "db_status",
-        "Check database readiness status. Returns JSON with per-tier ready/path/tier"
-        " info plus the effective database root and its source (env/repo/xdg).",
+        "Check database readiness status. Returns JSON with per-layer ready/path info"
+        " plus the effective database root and its source (env/repo/xdg).",
         dict(format=_FORMAT),
     ),
     _tool_entry(
         "db_list",
-        "List databases per identification mode (the -d [MODE:]NAME view),"
-        " plus installable tier metadata. Returns JSON.",
+        "List databases per identification layer (the -d [LAYER:]NAME view),"
+        " plus installable layer metadata. Returns JSON.",
         dict(format=_FORMAT),
     ),
     _tool_entry(
         "db_setup",
-        "Install or update a database tier. Progress on stderr; result JSON on return.",
+        "Install or update a database layer. Progress on stderr; result JSON on return.",
         dict(tier={"type": "string", "enum": list(TIERS)}, source=_STR),
         ["tier"],
     ),

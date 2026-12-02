@@ -1,6 +1,6 @@
 # Marker Gene Database
 
-The marker database (`data/db/D1_marker/`, the bundled **mini** tier) powers the
+The marker database (`data/db/D1_marker/`, the bundled **marker** layer) powers the
 default `-m marker` identification: `blastn` maps query contigs against
 188 curated reference sequences, and 48 species rules turn the hits into a
 verdict. gside is a species-identification engine: every reference is anchored

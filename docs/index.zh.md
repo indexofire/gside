@@ -18,7 +18,7 @@
 ## gside 做什么
 
 ```text
-组装 contigs ── marker / panel / mash / sourmash / GTDB-Tk ── 判定
+组装 contigs ── marker / ani / mash / sourmash / GTDB-Tk ── 判定
 FASTQ reads ─── marker screening / mash / sourmash ────────── 物种判定
 组装 contigs ── CheckM2 + GTDB-Tk ─────────────────────────── 组装质量
 ```
@@ -43,10 +43,10 @@ pixi install               # 含全部外部工具的 dev 环境
 from gside.api import identify_by_ani, identify_multigene
 
 marker = identify_multigene("contigs.fna", threads=4)
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
 
 print(marker.species, marker.confidence)
-print(panel.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["species"])
 ```
 
 完整函数/结果表见 [Python API](usage/python-api.zh.md)。
@@ -70,7 +70,7 @@ gside db list
 - **单一结构化结果。** 每个方法输出 JSON 信封；CLI 做共识但不丢弃逐方法证据。
 - **清晰失败。** 缺工具/数据库时给出可操作错误，包括建议安装命令和预估大小。
 - **默认可复现。** 结果记录数据库版本、工具版本与方法参数。
-- **默认使用 gseek。** marker BLAST、read screening、mash、sourmash 与 panel/skani 均走 gseek；`GSIDE_ENGINE=legacy|shadow` 保留用于调试和 parity 对比。
+- **默认使用 gseek。** marker BLAST、read screening、mash、sourmash 与 ani/skani 均走 gseek；`GSIDE_ENGINE=legacy|shadow` 保留用于调试和 parity 对比。
 
 ## 目录结构
 

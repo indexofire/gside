@@ -15,8 +15,8 @@ API 处于 1.0 之前：可能新增可选参数，但现有位置参数与结�
 | 函数 | 外部工具 | 数据 |
 | --- | --- | --- |
 | `identify_multigene` | `blastn`, `makeblastdb` | 随包 `D1_marker` |
-| `identify_by_ani(mode="panel")` | `skani` | panel 层 |
-| `identify_by_ani(mode="mash_refseq")` | `mash` | mash 层 |
+| `identify_by_ani(mode="ani")` | `skani` | ani 层 |
+| `identify_by_ani(mode="mash")` | `mash` | mash 层 |
 | `identify_by_sourmash` | `sourmash` | sourmash 层 |
 | `identify_by_gtdbtk` | `gtdbtk` | `GTDBTK_DATA_PATH` |
 | `screen_reads` | `minimap2` | marker FASTA |
@@ -42,19 +42,20 @@ print(result.to_dict())           # 可直接 JSON 序列化
 
 `identify_multigene` 接受单个路径或 contig 文件列表，应用随包 marker 组合规则，返回 `MultiGeneResult`。
 
-## ANI：panel 与 RefSeq mash
+## ANI：ani 面板与 RefSeq mash
 
 ```python
 from gside.api import identify_by_ani
 
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
-mash = identify_by_ani("contigs.fna", mode="mash_refseq", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
+mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 
-print(panel.to_dict()["result"]["species"])
-print(panel.to_dict()["result"]["top_hits"][:3])
+print(ani.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["top_hits"][:3])
 ```
 
-`mode` 必须是 `"panel"` 或 `"mash_refseq"`。返回 `AniIdResult`；`result` 含
+`mode` 必须是 `"ani"` 或 `"mash"`（旧的 `"panel"` / `"mash_refseq"`
+写法仍会归一化）。返回 `AniIdResult`；`result` 含
 `species`、`confidence` 与 `top_hits`（ANI/identity、aligned fraction）。
 
 ## Sourmash 与 GTDB-Tk
@@ -105,8 +106,8 @@ print(result.to_dict())
 ```python
 {
     "analysis_type": "species_identification",
-    "method": "panel",
-    "database": {"name": "D2_ani", "version": "..."},
+    "method": "ani",
+    "database": {"name": "default", "version": "..."},
     "result": {...},
 }
 ```

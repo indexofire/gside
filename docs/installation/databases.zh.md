@@ -1,36 +1,47 @@
 # 数据库管理
 
-gside 的参考数据库通过 `gside db` 子命令管理，支持分层数据库安装。
+gside 的参考数据库按五个**层**（D1–D5）组织。层名、扫描模式名和
+`db setup` 目标名使用同一套词汇：`marker`、`ani`、`mash`、`sourmash`、
+`gtdbtk`。
 
-## 数据库分层
+每个层在数据库根目录下占一个目录，数据库则是该层目录的子目录。每个层都有
+`default` 数据库，也可以有任意多个命名数据库（例如 `cpin`、`food`、`r232`）。
 
-| Tier | 包含 | 大小 | 用途 |
-|---|---|---|---|
-| **mini** | marker_rules.yaml + markers.fasta + 预建 BLAST 库 | ~1MB | 靶基因组合鉴定（L1），随仓库分发 |
-| **panel** | D2_ani（291 基因组 skani sketch） | ~130MB | ANI 鉴定（L2） |
-| **mash** | D3_mash（RefSeq MinHash sketch） | ~179MB | 距离鉴定（L2） |
-| **sourmash** | D4_sourmash（GTDB reps k=31 + lineages） | ~3.9GB | gather 分类（sourmash） |
-| **all** | panel + mash | ~310MB | 全层次能力（不含 sourmash） |
+## 层与目录
 
-### 目录命名
+| 层 | 目录 | 内容 | 大小 | 用途 |
+|----|------|------|------|------|
+| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` + BLAST 索引 | ~1MB | 靶基因鉴定（L1） |
+| **ani** | `D2_ani` | 参考面板 + skani sketch | ~130MB sketch / ~1GB 基因组 | 组装 ANI（L2） |
+| **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash 距离（L2） |
+| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | gather 分类（L2） |
+| **gtdbtk** | `D5_gtdbtk` | 指向外部 GTDB-Tk 数据的指针 | ~98GB（外部） | 系统发育 placement（L3） |
+| **all** | — | 便捷组：`ani` + `mash` | ~310MB | 仅 sketch 下载；不含 `sourmash` 和 `gtdbtk` |
 
-`data/db/` 下目录按鉴定层次命名：
+`all` 不是层，只是 `gside db setup` 接受的两个 sketch 下载快捷方式。
 
-| 旧名 | 新名 | 对应方法 |
-|---|---|---|
-| `refseq_panel` | `D2_ani` | panel（skani ANI） |
-| `mash_refseq` | `D3_mash` | mash_refseq（MinHash） |
-| `sourmash_gtdb` | `D4_sourmash` | sourmash（GTDB gather） |
+### 每层多个数据库
 
-已有旧目录按如下迁移：
-
-```bash
-mv data/db/refseq_panel data/db/D2_ani
-mv data/db/mash_refseq data/db/D3_mash
-mkdir -p data/db/D4_sourmash
+```text
+data/db/
+├── D1_marker/
+│   ├── default/             # 随包 marker 数据库
+│   └── cpin/                # 随包 CPIN 扩展（extends: default）
+├── D2_ani/
+│   └── default/             # panel.sketch、metadata.tsv
+├── D3_mash/
+│   └── default/             # mash.msh（或 payload.bin）
+├── D4_sourmash/
+│   └── default/             # gtdb-reps-k31.zip + lineages.csv
+└── D5_gtdbtk/
+    └── default -> /data/gtdbtk/release232   # 指向外部数据的软链接
 ```
 
-注意：GitHub Release 预建包内层 `panel.sketch/` 目录名不变，下载解压流程不受影响。
+用 `-d [LAYER:]NAME` 选择数据库；重复该参数可在一次扫描中运行多个数据库，
+也可以直接传已有目录路径。详见[自定义数据库](../usage/custom-databases.md)。
+
+预构建的 GitHub Release 压缩包内仍保留 `panel.sketch/` 目录，下载解压流程
+不变。
 
 ## 命令
 
@@ -43,7 +54,7 @@ gside db status
 ```
 Database root: ~/.local/share/gside/db (source: xdg)
 
-                gside databases                 
+                gside databases
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
 ├──────────┼──────────┼──────────┼─────────────┼────────────────────────────────┤
@@ -52,81 +63,122 @@ Database root: ~/.local/share/gside/db (source: xdg)
 │ ani      │ default  │ missing  │ FASTA       │ …/data/db/D2_ani/default       │
 │ mash     │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D3_mash/default      │
 │ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D4_sourmash/default  │
+│ gtdbtk   │ default  │ missing  │ FASTA       │ …/data/db/D5_gtdbtk/default    │
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
-`db status` 会在表格前给出实际生效的数据库根目录及其来源
-（`env`/`repo`/`xdg`）；`gside db list` 打印同样的表格但不带根目录行。
-`--format json` 会在载荷中额外携带 `root`/`root_source` 字段。
+`db status` 会先输出实际数据库根目录及其来源（`env`/`repo`/`xdg`）；
+`gside db list` 输出同样的表但不带根目录行。`--format json` 在载荷中增加
+`root`/`root_source` 键。
 
-### 安装/更新
+### 安装 / 更新
 
 ```bash
-gside db setup --tier panel          # 仅面板（ANI），默认
-gside db setup --tier mash           # 仅 MinHash
-gside db setup --tier sourmash       # GTDB gather 库（~3.9GB）
-gside db setup --tier all            # panel + mash（不含 sourmash）
+gside db setup --tier ani            # ANI 面板（默认目标）
+gside db setup --tier marker         # marker 种子（随包，通常已就绪）
+gside db setup --tier mash           # RefSeq MinHash sketch
+gside db setup --tier sourmash       # GTDB gather 数据库（约 3.9GB）
+gside db setup --tier gtdbtk         # 注册 D5_gtdbtk/default（外部数据）
+gside db setup --tier all            # ani + mash（不含 sourmash / gtdbtk）
 ```
 
-不带 `--tier` 时默认安装 `panel`。
+不带 `--tier` 时默认安装 `ani`。ANI 会先尝试从 GitHub Release 下载预构建
+sketch，失败后按随包 manifest 从 NCBI 下载基因组并构建。Mash sketch 从
+Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码。
 
-`--tier all` 仅安装 panel + mash。sourmash GTDB 库（约 3.9GB）不含在 `all`
-内，需另行执行 `gside db setup --tier sourmash` 单独安装。
+`--tier all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
+`all` 中，需要单独执行 `gside db setup --tier sourmash`。
 
-宏基因组数据库不再是 gside 的 tier —— 群落谱分析已移至
-[gmeta](https://github.com/indexofire/gmeta) 工具。`--source` 仍可从本地已有
-数据库目录复制而不下载。
+`-t/--tier` 是旧写法；推荐使用 `-d/--db [LAYER:]default`。两者使用同一套层
+词汇。
 
-### 校验策略
+### GTDB-Tk（D5）
 
-`gside db setup` 对所有能固定的产物做摘要校验：
+GTDB-Tk 参考数据约 98GB，由官方 GTDB-Tk 工具安装，gside 不负责下载。
+安装好后注册为 D5 的 `default` 数据库（只创建软链接，不复制数据）：
 
-| 档位 | 摘要 | 说明 |
+```bash
+# 安装/下载 GTDB-Tk 数据后
+export GTDBTK_DATA_PATH=/data/gtdbtk/release232
+gside db setup --tier gtdbtk
+# 或忽略环境变量，注册指定目录
+gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+```
+
+这会创建 `D5_gtdbtk/default -> /data/gtdbtk/release232`。就绪判定要求存在
+GTDB-Tk 标志目录：`taxonomy/`，以及 `markers/` 或 `pplacer/`。
+
+没有 D5 条目时，扫描仍会回退到 `GTDBTK_DATA_PATH` / `GTDBDB` 以兼容旧用法，
+但 `gside db status` 会把 D5 显示为 missing。
+
+命名 GTDB-Tk 数据库可让多个版本共存：
+
+```bash
+ln -s /data/gtdbtk/release232 data/db/D5_gtdbtk/r232
+ln -s /data/gtdbtk/release226 data/db/D5_gtdbtk/r226
+gside scan contigs.fna -m gtdbtk -d gtdbtk:r232 -d gtdbtk:r226
+```
+
+D5 条目也可以是包含 `metadata.yaml` 的目录，并在其中用 `data_path` 指向实际
+数据（绝对路径或相对条目的路径）。多个 GTDB-Tk 数据库会全部运行，置信度最高
+的判定胜出，`databases` 数组记录每个参与的版本。
+
+### 完整性校验
+
+`gside db setup` 会校验所有可固定的摘要：
+
+| 层 | 摘要 | 说明 |
 |---|---|---|
-| panel | SHA256（`PANEL_SHA256`） | GitHub Release 资产 |
-| mash | MD5（`MASH_MD5`） | 上游 Zenodo 仅提供 MD5 |
-| sourmash | lineages SHA256 + 签名 SHA256（`SOURMASH_SIG_SHA256`） | 签名值来自已验证下载 |
+| ani | SHA256（`PANEL_SHA256`） | GitHub release 资产 |
+| mash | MD5（`MASH_MD5`） | Zenodo 仅发布 MD5 |
+| sourmash | lineages + signature 的 SHA256（`SOURMASH_SIG_SHA256`） | signature 摘要来自本地验证过的下载 |
 
-sourmash 签名 zip（约 3.9GB）上游没有摘要。gside 记录了一次本地人工校验后的值
-（体积精确、zip 完整、143,385 条 k=31 DNA 签名、CC0）：
+sourmash signature zip（约 3.9GB）上游没有摘要。gside 固定了一个在本地验证
+下载后记录的摘要（完整大小、zip 完整、143,385 个 k=31 DNA 签名、CC0）：
 
 ```
 SOURMASH_SIG_SHA256 = 6f3cc74f0bdcf6f84466ba91f87d6f2bf30081d5814bdf006cafd1e9cbbeada9
 ```
 
-若使用不同镜像，可在安装时覆盖：
+如果镜像了不同构建，可在安装时覆盖：
 
 ```bash
-export GSIDE_SOURMASH_SIG_SHA256=<你的 zip 的 sha256>
+export GSIDE_SOURMASH_SIG_SHA256=<sha256-of-your-zip>
 gside db setup --tier sourmash
 ```
 
 ### 从本地数据库目录复制
 
-若磁盘上已有现成数据库（例如另一台机器或旧 checkout），可跳过下载直接复制：
+如果已有数据库（例如来自另一台机器或旧 checkout），可跳过下载直接复制：
 
 ```bash
 gside db setup --tier all --source /path/to/existing/data/db
 ```
 
-这两个 tier 同样支持 `--source`，可直接从本地已有数据库目录复制。
+`--source` 对 `marker`/`ani`/`mash`/`sourmash` 复制本地层数据；对 `gtdbtk`
+则注册软链接，因为 GTDB-Tk 数据太大，不适合复制。
 
-### 查看可用 tier
+### 列出数据库
 
 ```bash
 gside db list
 ```
 
+宏基因组数据库不再是 gside 的层——群落谱分析已移至
+[gmeta](https://github.com/indexofire/gmeta)。
+
 ## 基因组质量数据库
 
-`gside validate` 需要两个**不属于** `db setup` tier 的外部数据库：CheckM2
-（完整度/污染度）与 GTDB-Tk（分类）。它们体积大、与程序版本强耦合，且
-GTDB-Tk 内存需求高，因此 gside 刻意交给官方安装器处理。
+`gside validate` 使用 CheckM2（完整度/污染度）和 GTDB-Tk（分类）。两者都需
+外部安装，并通过环境变量配置：
 
-| 数据库 | 下载 | 解压后 | 运行需求 | 环境变量 |
+| 数据库 | 下载 | 磁盘 | 运行内存 | 环境变量 |
 |---|---|---|---|---|
-| CheckM2（v1.1.0） | 约 1.7GB | 约 3GB | 较低（DIAMOND） | `CHECKM2DB` → `.../uniref100.KO.1.dmnd` |
-| GTDB-Tk R232 | 约 57GB | 约 98GB | 细菌约 140GB 内存 | `GTDBTK_DATA_PATH` → 数据库目录 |
+| CheckM2（v1.1.0） | ~1.7GB | ~3GB | 中等（DIAMOND） | `CHECKM2DB` → `.../uniref100.KO.1.dmnd` |
+| GTDB-Tk R232 | ~57GB | ~98GB | ~140GB RAM（细菌） | `GTDBTK_DATA_PATH` → 数据库目录 |
+
+`gside validate` 直接读取 `GTDBTK_DATA_PATH`。注册 D5 数据库是给
+`gside scan -m gtdbtk` 用的，不会改变 `validate` 的数据库选择。
 
 ### CheckM2
 
@@ -146,7 +198,7 @@ tar xzf checkm2_database.tar.gz -C /path/to/D7_checkm2
 export CHECKM2DB=$(find /path/to/D7_checkm2 -name uniref100.KO.1.dmnd | head -1)
 ```
 
-数据库必须与安装的 CheckM2 版本兼容；优先使用
+数据库必须与已安装的 CheckM2 版本兼容；优先使用
 `checkm2 database --download`，它会选择匹配的版本。
 
 ### GTDB-Tk
@@ -167,55 +219,55 @@ tar xvzf gtdbtk_data.tar.gz -C /path/to/D8_gtdbtk --strip 1
 export GTDBTK_DATA_PATH=/path/to/D8_gtdbtk
 ```
 
-| 版本 | 所需 GTDB-Tk | MD5 |
+| 版本 | GTDB-Tk 版本 | MD5 |
 |---|---|---|
 | R232 | ≥ 2.7.0 | `25a59e0352b1fd150c589f56559767d4` |
 | R226 | 2.4.1 – 2.6.1 | `24b476ea5a4ef30519d461e56cc4a27f` |
 
-硬件：细菌约需 140GB 内存（古菌约 100GB），R232 磁盘约 98GB。内存不足时
-`validate` 会把 GTDB-Tk 记为 `missing`，仍写出 CheckM2 结果，并报告
+硬件：细菌约需 140GB RAM（古菌约 100GB），R232 磁盘约 98GB。内存不足时
+`validate` 会把 GTDB-Tk 记为 `missing`，仍写出 CheckM2 结果并报告
 `status: partial`（退出码 1）。
 
-### gside 的报告
+### gside 报告什么
 
-`gside db status` 只覆盖 `db setup` 的 tier。`gside validate` 读取上述两个
-环境变量，并在 `validation.json` 中记录逐工具状态（`tools.checkm2`、
-`tools.gtdbtk`、`errors`）。只有两工具都跑通才退出 0。
+`gside db status` 覆盖五个扫描层，包括 D5 GTDB-Tk 指针。`gside validate`
+在 `validation.json` 中记录每个工具的状态（`tools.checkm2`、
+`tools.gtdbtk`、`errors`）。只有两个工具都运行成功时退出码才为 0。
 
 ## 数据库路径
 
-数据库根目录按以下顺序解析（先命中先用）：
+数据库根目录按以下顺序解析（先命中者优先）：
 
 | 优先级 | 来源 | 路径 |
 |---|---|---|
-| 1 | `GSIDE_DB_DIR` | 该值本身 |
+| 1 | `GSIDE_DB_DIR` | 变量值本身 |
 | 2 | `GSIDE_DATA_DIR` | `$GSIDE_DATA_DIR/db` |
-| 3 | 源码检出 | `<repo>/data/db` |
+| 3 | 源码 checkout | `<repo>/data/db` |
 | 4 | XDG 数据目录 | `$XDG_DATA_HOME/gside/db`，否则 `~/.local/share/gside/db` |
 
-这与 gspec 的 datadir 约定一致：pip 安装的用户把数据库放在 XDG 数据目录
-（由 `gside db setup` 自动创建，权限 0o700），而源码检出继续使用仓库内的
-`data/db`，开发流和已下载的大型数据库不受影响。`$XDG_DATA_HOME` 为相对
-路径或空时按 XDG 规范忽略。
+这遵循 gspec 的 datadir 约定：pip 安装的用户使用 XDG 数据目录（由
+`gside db setup` 自动创建，权限 0o700），源码 checkout 则继续使用仓库内的
+`data/db`，方便开发和复用已配置的大数据库。相对路径或空的
+`$XDG_DATA_HOME` 按 XDG Base Directory 规范忽略。
 
-wheel 内置了 marker 档（`D1_marker/default` 与 `D1_marker/cpin`）作为种子：
-全新安装会在首次使用时把它复制进数据库根目录，因此 `gside scan -m marker`
-在任何 `gside db setup` 之前即可工作。
+wheel 内置 marker 层（`D1_marker/default` + `D1_marker/cpin`）作为种子：首次
+使用时复制到数据库根目录，因此任何 `gside db setup` 之前
+`gside scan -m marker` 就能工作。
 
-`gside db status` 会报告实际生效的根目录及其来源（`env`/`repo`/`xdg`/
-`custom`）——JSON 里是 `root`/`root_source` 字段，表格是 `Database root:`
-一行；`gside db list` 保持纯数据库视图不变。
+`gside db status` 报告实际根目录及其来源（`env`/`repo`/`xdg`/`custom`）——
+JSON 为 `root`/`root_source`，表格为 `Database root:` 行；`gside db list`
+保持纯数据库视图。
 
-| 变量 | 默认值 | 说明 |
-|---|---|---|
-| `GSIDE_DB_DIR` | （见上方顺序） | 数据库根目录覆盖（优先级最高） |
-| `GSIDE_DATA_DIR` | （见上方顺序） | 数据目录覆盖；根目录变为 `<值>/db` |
-| `XDG_DATA_HOME` | `~/.local/share` | 安装版数据库的 XDG 基目录 |
-| `GSIDE_PIXI_BIN` | 自动发现 | 生信二进制目录 |
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `GSIDE_DB_DIR` | （见上） | 数据库根目录覆盖（优先级最高） |
+| `GSIDE_DATA_DIR` | （见上） | 数据目录覆盖；根目录为 `<value>/db` |
+| `XDG_DATA_HOME` | `~/.local/share` | 安装包数据库的 XDG 根目录 |
+| `GSIDE_PIXI_BIN` | 自动检测 | 生物信息工具目录 |
 
-## 自定义标记规则
+## 自定义 marker 规则
 
-编辑 `data/db/D1_marker/marker_rules.yaml`：
+编辑 `data/db/D1_marker/default/marker_rules.yaml`：
 
 ```yaml
 - species: Mycobacterium_tuberculosis
@@ -227,11 +279,11 @@ wheel 内置了 marker 档（`D1_marker/default` 与 `D1_marker/cpin`）作为�
   exclude_genes: [some_cross_reactive_gene]
 ```
 
-然后重建 BLAST 库：
+然后重建 BLAST 数据库：
 
 ```bash
-cd data/db/D1_marker
+cd data/db/D1_marker/default
 makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb
 ```
 
-无需修改代码：规则即数据。
+无需改代码——规则就是数据。

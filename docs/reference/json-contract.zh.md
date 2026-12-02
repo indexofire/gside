@@ -77,10 +77,10 @@ marker 结果额外携带 reads 模式深度门控字段（`control_gene`、`con
   "contigs": "/path/to/contigs.fasta",
   "methods": {
     "marker": { ... },
-    "panel": {
-      "method": "panel",
+    "ani": {
+      "method": "ani",
       "database": {
-        "name": "D2_ani",
+        "name": "default",
         "version": "e5f6g7h8"
       },
       "result": {
@@ -100,7 +100,7 @@ marker 结果额外携带 reads 模式深度门控字段（`control_gene`、`con
         ]
       }
     },
-    "mash_refseq": { ... },
+    "mash": { ... },
     "sourmash": { ... }
   },
   "verdict": {
@@ -108,8 +108,8 @@ marker 结果额外携带 reads 模式深度门控字段（`control_gene`、`con
     "display_name": "Campylobacter jejuni",
     "strain": "subsp. jejuni NCTC 11168",
     "confidence": "high",
-    "basis": ["panel"],
-    "supporting": ["mash_refseq"],
+    "basis": ["ani"],
+    "supporting": ["mash"],
     "agreement": "2/2",
     "scope": "species",
     "alternatives": [],
@@ -183,7 +183,7 @@ tsv`/`md`/`csv` 每个样本渲染一行，而非嵌套对象。
 | `methods.<mode>.result` | dict | ANI/sourmash 方法的嵌套结果（marker 无此层） |
 | `methods.<mode>.error` | str | 方法执行错误（仅失败时出现） |
 | `methods.<mode>.suggested_command` | str | 缺库时的修复命令 |
-| `methods.<mode>.missing_tier` | str | 需要安装的档位（`panel` / `mash` / `sourmash`） |
+| `methods.<mode>.missing_tier` | str | 需要安装的层（`marker` / `ani` / `mash` / `sourmash` / `gtdbtk`） |
 | `methods.<mode>.estimated_size` | str | 该档位的近似下载体积 |
 | `verdict.species` | str | 最终仲裁判定（规范名 `Genus_species`） |
 | `verdict.display_name` | str | 同一判定的可读形式（空格分隔，如 `Escherichia coli`） |
@@ -212,8 +212,8 @@ DEC/EIEC、志贺菌血清型等致病型/血清型分型属于 gspec，不在 g
 | 档位 | 工具原始标签 | `species` |
 |---|---|---|
 | marker | `Streptococcus_agalactiae` | `Streptococcus_agalactiae`（原样） |
-| panel | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
-| mash_refseq | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
+| ani | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
+| mash | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
 | sourmash | `...;s__Vibrio parahaemolyticus` | `Vibrio_parahaemolyticus` |
 | gtdbtk | `Vibrio cholerae` | `Vibrio_cholerae` |
 
@@ -227,7 +227,7 @@ marker 注册标签本身即契约形式：`Salmonella_enterica`、
 文本绝不拼进 `species`（点号会破坏下游匹配），统一放入 `strain`。
 种组占位（`Campylobacter sp.`）与 `Unknown` 一律输出 `Unknown`。
 
-## ANI 方法特有字段（panel / mash_refseq）
+## ANI 方法特有字段（ani / mash）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -244,7 +244,7 @@ marker 注册标签本身即契约形式：`Salmonella_enterica`、
 | `result.gather_partition` | list | 逐匹配的 `species` / `f_unique_weighted` / `ani` |
 | `result.flags` | list[str] | 两个及以上不同物种各自 ≥10% 且 ANI ≥93 时为 `possible_mixture` |
 
-置信度按 containment ANI 的 95/93 分界（与 panel 一致）；若 gather CSV 无 ANI
+置信度按 containment ANI 的 95/93 分界（与 ani 一致）；若 gather CSV 无 ANI
 列，则回退到哈希比例 0.90/0.70。
 
 ## 基因组质量输出（`gside validate`）

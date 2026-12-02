@@ -1,37 +1,51 @@
 # Database Management
 
-gside reference databases are managed via the `gside db` subcommand with tiered installation.
+gside reference databases are organised as five **layers** (D1–D5). Layer
+names, scan mode names, and `db setup` target names are the same vocabulary:
+`marker`, `ani`, `mash`, `sourmash`, `gtdbtk`.
 
-## Database Tiers
+Each layer owns one directory under the database root, and each database is a
+subdirectory of that layer. A layer always has a `default` database and may
+have any number of named databases (for example `cpin`, `food`, `r232`).
 
-| Tier | Contents | Size | Purpose |
-|------|----------|------|---------|
-| **mini** | marker_rules.yaml + markers.fasta + BLAST db | ~1MB | Target gene identification (L1) |
-| **panel** | D2_ani (291 genomes, skani sketch) | ~130MB | ANI identification (L2) |
-| **mash** | D3_mash (RefSeq MinHash sketch) | ~179MB | Distance identification (L2) |
-| **sourmash** | D4_sourmash (GTDB reps k=31 + lineages) | ~3.9GB | Gather classification (sourmash) |
-| **all** | panel + mash | ~310MB | Full capability (excludes sourmash) |
+## Layers and directories
 
-### Directory naming
+| Layer | Directory | Contents | Size | Purpose |
+|-------|-----------|----------|------|---------|
+| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` + BLAST index | ~1MB | Target-gene identification (L1) |
+| **ani** | `D2_ani` | reference panel + skani sketch | ~130MB sketch / ~1GB genomes | Assembly ANI (L2) |
+| **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash distance (L2) |
+| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | Gather classification (L2) |
+| **gtdbtk** | `D5_gtdbtk` | pointers to external GTDB-Tk data | ~98GB external | Phylogenetic placement (L3) |
+| **all** | — | convenience group: `ani` + `mash` | ~310MB | Sketch downloads only; excludes `sourmash` and `gtdbtk` |
 
-`data/db/` directories are named per identification layer:
+`all` is not a layer; it is a shortcut accepted by `gside db setup` for the
+two sketch downloads.
 
-| Old name | New name | Method |
-|----------|----------|--------|
-| `refseq_panel` | `D2_ani` | panel (skani ANI) |
-| `mash_refseq` | `D3_mash` | mash_refseq (MinHash) |
-| `sourmash_gtdb` | `D4_sourmash` | sourmash (GTDB gather) |
+### Multiple databases per layer
 
-Migrate an existing checkout with:
-
-```bash
-mv data/db/refseq_panel data/db/D2_ani
-mv data/db/mash_refseq data/db/D3_mash
-mkdir -p data/db/D4_sourmash
+```text
+data/db/
+├── D1_marker/
+│   ├── default/             # bundled marker database
+│   └── cpin/                # bundled CPIN extension (extends: default)
+├── D2_ani/
+│   └── default/             # panel.sketch, metadata.tsv
+├── D3_mash/
+│   └── default/             # mash.msh (or payload.bin)
+├── D4_sourmash/
+│   └── default/             # gtdb-reps-k31.zip + lineages.csv
+└── D5_gtdbtk/
+    └── default -> /data/gtdbtk/release232   # symlink to external data
 ```
 
-Note: the prebuilt GitHub Release archive still contains the inner
-`panel.sketch/` directory unchanged, so download-and-extract works as before.
+Select a database with `-d [LAYER:]NAME`, repeat the flag to run several
+databases in one scan, or pass an existing directory path. See
+[Custom databases](../usage/custom-databases.md).
+
+The prebuilt GitHub Release archive still contains the inner
+`panel.sketch/` directory unchanged, so download-and-extract works as
+before.
 
 ## Commands
 
@@ -44,7 +58,7 @@ gside db status
 ```
 Database root: ~/.local/share/gside/db (source: xdg)
 
-                gside databases                 
+                gside databases
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
 ├──────────┼──────────┼──────────┼─────────────┼────────────────────────────────┤
@@ -53,6 +67,7 @@ Database root: ~/.local/share/gside/db (source: xdg)
 │ ani      │ default  │ missing  │ FASTA       │ …/data/db/D2_ani/default       │
 │ mash     │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D3_mash/default      │
 │ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D4_sourmash/default  │
+│ gtdbtk   │ default  │ missing  │ FASTA       │ …/data/db/D5_gtdbtk/default    │
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
@@ -63,33 +78,67 @@ root line. `--format json` adds `root`/`root_source` keys to the payload.
 ### Install / update
 
 ```bash
-gside db setup --tier panel          # Panel only (ANI), the default tier
-gside db setup --tier mash           # MinHash only
-gside db setup --tier sourmash       # GTDB gather db (~3.9GB)
-gside db setup --tier all            # panel + mash (excludes sourmash)
+gside db setup --tier ani            # ANI panel (the default target)
+gside db setup --tier marker         # marker seed (bundled; normally already ready)
+gside db setup --tier mash           # RefSeq MinHash sketch
+gside db setup --tier sourmash       # GTDB gather database (~3.9GB)
+gside db setup --tier gtdbtk         # register D5_gtdbtk/default (external data)
+gside db setup --tier all            # ani + mash (excludes sourmash and gtdbtk)
 ```
 
-With no `--tier` given, setup defaults to `panel`. Panel tries a pre-built
-sketch from the GitHub release first and falls back to building from the
-bundled manifest (downloading genomes from NCBI). The mash sketch is
-downloaded from Zenodo and MD5-verified. Setup returns a non-zero exit code
-if any step reports an error.
+With no `--tier`, setup targets `ani`. ANI tries the prebuilt sketch from the
+GitHub release first and falls back to building from the bundled manifest
+(downloading genomes from NCBI). Mash is downloaded from Zenodo and
+MD5-verified. Setup returns a non-zero exit code if any step reports an
+error.
 
-`--tier all` installs panel + mash only. The sourmash GTDB database
+`--tier all` installs `ani` + `mash` only. The sourmash GTDB database
 (~3.9GB) is never included in `all`; run `gside db setup --tier sourmash`
 separately to provision it.
 
-Metagenomic databases are no longer gside tiers — community profiling moved
-to the [gmeta](https://github.com/indexofire/gmeta) tool. `--source` still
-copies an existing local database directory instead of downloading.
+`-t/--tier` is the legacy spelling; `-d/--db [LAYER:]default` is the
+preferred form. Both use the same layer vocabulary.
+
+### GTDB-Tk (D5)
+
+GTDB-Tk reference data is ~98GB and is installed with the official GTDB-Tk
+tooling, not downloaded by gside. Register it once as the `default` D5
+database (a symlink is created, no data is copied):
+
+```bash
+# after installing/downloading GTDB-Tk data
+export GTDBTK_DATA_PATH=/data/gtdbtk/release232
+gside db setup --tier gtdbtk
+# or register a specific source while ignoring the environment
+gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+```
+
+This creates `D5_gtdbtk/default -> /data/gtdbtk/release232`. Readiness
+requires the GTDB-Tk landmarks `taxonomy/` plus `markers/` or `pplacer/`.
+
+Without a D5 entry, scans still fall back to `GTDBTK_DATA_PATH` / `GTDBDB`
+for compatibility, but `gside db status` reports D5 as missing.
+
+Named GTDB-Tk databases let several releases coexist:
+
+```bash
+ln -s /data/gtdbtk/release232 data/db/D5_gtdbtk/r232
+ln -s /data/gtdbtk/release226 data/db/D5_gtdbtk/r226
+gside scan contigs.fna -m gtdbtk -d gtdbtk:r232 -d gtdbtk:r226
+```
+
+A D5 entry may also be a directory containing `metadata.yaml` with a
+`data_path` field (absolute or relative to the entry). Multiple selected
+GTDB-Tk databases all run; the highest-confidence call wins and the
+`databases` array records every release consulted.
 
 ### Integrity checks
 
 `gside db setup` verifies digests for everything it can pin:
 
-| Tier | Digest | Notes |
+| Layer | Digest | Notes |
 |---|---|---|
-| panel | SHA256 (`PANEL_SHA256`) | GitHub release asset |
+| ani | SHA256 (`PANEL_SHA256`) | GitHub release asset |
 | mash | MD5 (`MASH_MD5`) | Zenodo publishes MD5 only |
 | sourmash | SHA256 for lineages + signature (`SOURMASH_SIG_SHA256`) | signature pinned from a verified download |
 
@@ -117,23 +166,33 @@ or a previous checkout), skip the download and copy them directly:
 gside db setup --tier all --source /path/to/existing/data/db
 ```
 
-### List available tiers
+`--source` copies local layer data for `marker`/`ani`/`mash`/`sourmash`.
+For `gtdbtk` it registers a symlink instead, because GTDB-Tk data is too
+large to copy.
+
+### List databases
 
 ```bash
 gside db list
 ```
 
+Metagenomic databases are no longer gside layers — community profiling moved
+to the [gmeta](https://github.com/indexofire/gmeta) tool.
+
 ## Genome quality databases
 
-`gside validate` needs two external databases that are **not** `db setup`
-tiers: CheckM2 (completeness/contamination) and GTDB-Tk (classification).
-They are large, version-coupled and GTDB-Tk is memory-hungry, so gside
-deliberately leaves them to the official installers.
+`gside validate` uses CheckM2 (completeness/contamination) and GTDB-Tk
+(classification). Both are installed externally and are configured with
+environment variables:
 
 | Database | Download | On disk | Runtime | Env var |
 |---|---|---|---|---|
 | CheckM2 (v1.1.0) | ~1.7GB | ~3GB | modest (DIAMOND) | `CHECKM2DB` → `.../uniref100.KO.1.dmnd` |
 | GTDB-Tk R232 | ~57GB | ~98GB | ~140GB RAM (bacteria) | `GTDBTK_DATA_PATH` → DB directory |
+
+`gside validate` reads `GTDBTK_DATA_PATH` directly. Registering a D5
+database is for `gside scan -m gtdbtk`; it does not change `validate`'s
+database selection.
 
 ### CheckM2
 
@@ -185,10 +244,10 @@ CheckM2 results anyway and reports `status: partial` (exit 1).
 
 ### What gside reports
 
-`gside db status` covers the `db setup` tiers only. `gside validate` reads
-the two environment variables above and records per-tool status in
-`validation.json` (`tools.checkm2`, `tools.gtdbtk`, `errors`). Exit code is
-0 only when both tools ran.
+`gside db status` covers the five scan layers, including the D5 GTDB-Tk
+pointer. `gside validate` records per-tool status in `validation.json`
+(`tools.checkm2`, `tools.gtdbtk`, `errors`). Exit code is 0 only when both
+tools ran.
 
 ## Database Paths
 
@@ -208,7 +267,7 @@ development workflows and already-provisioned large databases keep working.
 A relative or empty `$XDG_DATA_HOME` is ignored per the XDG Base Directory
 specification.
 
-The wheel bundles the marker tier (`D1_marker/default` + `D1_marker/cpin`)
+The wheel bundles the marker layer (`D1_marker/default` + `D1_marker/cpin`)
 as a seed: on a fresh install it is copied into the database root on first
 use, so `gside scan -m marker` works before any `gside db setup`.
 
@@ -225,7 +284,7 @@ use, so `gside scan -m marker` works before any `gside db setup`.
 
 ## Custom Marker Rules
 
-Edit `data/db/D1_marker/marker_rules.yaml`:
+Edit `data/db/D1_marker/default/marker_rules.yaml`:
 
 ```yaml
 - species: Mycobacterium_tuberculosis
@@ -240,7 +299,7 @@ Edit `data/db/D1_marker/marker_rules.yaml`:
 Then rebuild the BLAST database:
 
 ```bash
-cd data/db/D1_marker
+cd data/db/D1_marker/default
 makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb
 ```
 

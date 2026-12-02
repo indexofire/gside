@@ -1,20 +1,34 @@
-"""GTDB-Tk phylogenetic species identification (layer 3, most authoritative)."""
+"""GTDB-Tk phylogenetic species identification (layer 3, most authoritative).
+
+GTDB-Tk reference data is external (~98GB) and is registered under
+``D5_gtdbtk`` as a symlink or a ``metadata.yaml`` pointer. When no D5 entry is
+configured, the legacy ``GTDBTK_DATA_PATH`` / ``GTDBDB`` environment variable
+is used directly. One run may select several D5 databases; the highest
+confidence call wins while the provenance lists every database consulted.
+"""
 
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 from gside.analysis._envelope import MethodEnvelope
 from gside.analysis.species_name import apply_species_name
 from gside.config import GTDB_DB, which
+from gside.db_registry import default_db_dir, gtdbtk_data_dir
 from gside.engine._env import require_bin, run_checked
 
 _UNAVAILABLE = (
-    "GTDB-Tk not available — install gtdbtk and set GTDBTK_DATA_PATH"
+    "GTDB-Tk not available — install gtdbtk and register D5_gtdbtk/default"
+    " (run: gside db setup --tier gtdbtk), or set GTDBTK_DATA_PATH"
     " (see https://ecogenomics.github.io/GTDBTk/)"
 )
+_CONF_RANK = {"high": 2, "medium": 1, "low": 0}
 
 
 @dataclass
@@ -48,10 +62,8 @@ def _read_classification(out_dir: Path) -> str:
     return ""
 
 
-def identify_by_gtdbtk(contigs: str | Path, threads: int = 4) -> GtdbkResult:
-    """Classify one assembly with GTDB-Tk ``classify_wf`` (minutes per genome)."""
-    if GTDB_DB is None:
-        raise RuntimeError(_UNAVAILABLE)
+def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str, Any]:
+    """Run one ``gtdbtk classify_wf`` against a concrete reference directory."""
     binary = require_bin("gtdbtk", hint=_UNAVAILABLE, resolver=which)
     with tempfile.TemporaryDirectory(prefix="gside-gtdbtk-") as tmp:
         genome_dir = Path(tmp) / "genomes"
@@ -67,7 +79,7 @@ def identify_by_gtdbtk(contigs: str | Path, threads: int = 4) -> GtdbkResult:
                 "--out_dir",
                 str(out_dir),
                 "--database",
-                str(GTDB_DB),
+                str(database),
                 "--cpus",
                 str(threads),
             ],
@@ -81,8 +93,109 @@ def identify_by_gtdbtk(contigs: str | Path, threads: int = 4) -> GtdbkResult:
         "classification": classification,
     }
     apply_species_name(result, species)
+    return result
+
+
+def _db_version(base: Path | None) -> str:
+    if base is None:
+        return "env"
+    metadata = base / "metadata.yaml"
+    if not metadata.is_file():
+        return "unknown"
+    try:
+        loaded = yaml.safe_load(metadata.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return "unknown"
+    if not isinstance(loaded, dict):
+        return "unknown"
+    return str(loaded.get("version") or "unknown")
+
+
+def _resolve_targets(
+    dbs: Sequence[str | Path] | None,
+    db_dir: str | Path | None,
+) -> list[tuple[Path | None, Path]]:
+    """Resolve selected D5 entries (or the default/env fallback) to data paths."""
+    if dbs:
+        targets: list[tuple[Path | None, Path]] = []
+        for value in dbs:
+            base = Path(value)
+            data = gtdbtk_data_dir(base)
+            if data is None:
+                raise RuntimeError(
+                    f"GTDB-Tk database {base} is not valid: expected taxonomy/"
+                    " plus markers/ or pplacer/, or a metadata.yaml data_path"
+                    " (run: gside db setup --tier gtdbtk --source <data-dir>)"
+                )
+            targets.append((base, data))
+        return targets
+
+    if db_dir is not None:
+        direct = gtdbtk_data_dir(Path(db_dir))
+        if direct is not None:
+            return [(Path(db_dir), direct)]
+
+    default = default_db_dir("gtdbtk", db_dir)
+    data = gtdbtk_data_dir(default)
+    if data is not None:
+        return [(default, data)]
+
+    if GTDB_DB is not None:
+        return [(None, Path(GTDB_DB).expanduser())]
+
+    raise RuntimeError(_UNAVAILABLE)
+
+
+def identify_by_gtdbtk(
+    contigs: str | Path,
+    threads: int = 4,
+    db_dir: str | Path | None = None,
+    dbs: Sequence[str | Path] | None = None,
+) -> GtdbkResult:
+    """Classify one assembly with GTDB-Tk ``classify_wf`` (minutes per genome).
+
+    ``dbs`` selects one or more ``D5_gtdbtk`` entries; without it the layer's
+    ``default`` database wins over the external ``GTDBTK_DATA_PATH``.
+    """
+    targets = _resolve_targets(dbs, db_dir)
+    runs: list[tuple[Path | None, Path, dict[str, Any]]] = [
+        (base, data, _run_classify(contigs, data, threads)) for base, data in targets
+    ]
+
+    def name_of(base: Path | None) -> str:
+        return base.name if base is not None else "default"
+
+    if len(runs) == 1:
+        base, data, result = runs[0]
+        database = {
+            "name": name_of(base),
+            "version": _db_version(base),
+            "data_path": str(data),
+        }
+        return GtdbkResult(method="gtdbtk", database=database, result=result)
+
+    # Multiple GTDB-Tk releases: trust the highest-confidence call, first wins
+    # ties. The databases array keeps every consulted reference visible.
+    base, data, result = max(
+        runs,
+        key=lambda run: _CONF_RANK.get(str(run[2].get("confidence", "low")), 0),
+    )
+    databases = [
+        {
+            "name": name_of(item_base),
+            "version": _db_version(item_base),
+            "path": str(item_base) if item_base is not None else str(item_data),
+            "data_path": str(item_data),
+        }
+        for item_base, item_data, _ in runs
+    ]
+    database = {
+        "name": "+".join(item["name"] for item in databases),
+        "version": "+".join(item["version"] for item in databases),
+    }
     return GtdbkResult(
         method="gtdbtk",
-        database={"name": "GTDB-Tk", "data_path": str(GTDB_DB)},
+        database=database,
         result=result,
+        databases=databases,
     )

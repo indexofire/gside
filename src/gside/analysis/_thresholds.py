@@ -1,6 +1,6 @@
-"""Shared ANI confidence thresholds (single source for panel engines).
+"""Shared ANI confidence thresholds (single source for ani engines).
 
-Panel engines (skani/sourmash) judge species-level ANI the same way: >= 95 is a
+ANI engines (skani/sourmash) judge species-level ANI the same way: >= 95 is a
 high-confidence same-species call, 93-95 is medium, below 93 is low.
 """
 
@@ -13,7 +13,7 @@ ANI_MEDIUM = 93.0
 
 
 class Confidence(StrEnum):
-    """Canonical species-identification confidence tiers."""
+    """Canonical species-identification confidence bands."""
 
     HIGH = "high"
     MEDIUM = "medium"

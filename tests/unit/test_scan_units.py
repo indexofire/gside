@@ -284,10 +284,19 @@ class TestDbSelection:
         assert result.exit_code == 2
         assert "qualify the database" in result.output
 
-    def test_mode_without_family_is_usage_error(self, tmp_path):
-        result = CliRunner().invoke(main, ["scan", "g.fna", "-m", "gtdbtk", "-d", "whatever"])
-        assert result.exit_code == 2
-        assert "no mode in this invocation supports named databases" in result.output
+    def test_gtdbtk_named_database_is_supported(self, tmp_path, monkeypatch):
+        data = tmp_path / "gtdb-data"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        entry = tmp_path / "D5_gtdbtk" / "r232"
+        entry.mkdir(parents=True)
+        (entry / "metadata.yaml").write_text(f"data_path: {data}\n")
+        calls = _capture(monkeypatch, "_run_species")
+        result = CliRunner().invoke(
+            main, ["scan", "g.fna", "-m", "gtdbtk", "-D", str(tmp_path), "-d", "gtdbtk:r232"]
+        )
+        assert result.exit_code == 0, result.output
+        assert calls["kwargs"]["db_selections"] == {"gtdbtk": [entry]}
 
 
 class TestLegacyModeAliases:

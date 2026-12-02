@@ -18,9 +18,9 @@ Each function needs the same external tools and reference data as its CLI mode:
 | Function | External tools | Data |
 | --- | --- | --- |
 | `identify_multigene` | `blastn`, `makeblastdb` | bundled `D1_marker` |
-| `identify_by_ani(mode="panel")` | `skani` | panel tier |
-| `identify_by_ani(mode="mash_refseq")` | `mash` | mash tier |
-| `identify_by_sourmash` | `sourmash` | sourmash tier |
+| `identify_by_ani(mode="ani")` | `skani` | ani layer |
+| `identify_by_ani(mode="mash")` | `mash` | mash layer |
+| `identify_by_sourmash` | `sourmash` | sourmash layer |
 | `identify_by_gtdbtk` | `gtdbtk` | `GTDBTK_DATA_PATH` |
 | `screen_reads` | `minimap2` | marker FASTA |
 | `validate_genome` | `checkm2`, `gtdbtk` | external databases |
@@ -47,19 +47,20 @@ print(result.to_dict())           # JSON-ready
 `identify_multigene` accepts one path or a list of contig files and applies the
 bundled marker-combination rules. It returns a `MultiGeneResult`.
 
-## ANI: panel and RefSeq mash
+## ANI: ani panel and RefSeq mash
 
 ```python
 from gside.api import identify_by_ani
 
-panel = identify_by_ani("contigs.fna", mode="panel", threads=8)
-mash = identify_by_ani("contigs.fna", mode="mash_refseq", threads=8)
+ani = identify_by_ani("contigs.fna", mode="ani", threads=8)
+mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 
-print(panel.to_dict()["result"]["species"])
-print(panel.to_dict()["result"]["top_hits"][:3])
+print(ani.to_dict()["result"]["species"])
+print(ani.to_dict()["result"]["top_hits"][:3])
 ```
 
-`mode` must be `"panel"` or `"mash_refseq"`. The return value is an
+`mode` must be `"ani"` or `"mash"` (legacy `"panel"` / `"mash_refseq"`
+spellings still normalize). The return value is an
 `AniIdResult`; its `result` contains `species`, `confidence`, and `top_hits`
 with ANI/identity and aligned fraction.
 
@@ -114,8 +115,8 @@ Most engines return a `MethodEnvelope` subclass:
 ```python
 {
     "analysis_type": "species_identification",
-    "method": "panel",
-    "database": {"name": "D2_ani", "version": "..."},
+    "method": "ani",
+    "database": {"name": "default", "version": "..."},
     "result": {...},
 }
 ```

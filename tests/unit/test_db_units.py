@@ -15,8 +15,8 @@ import pytest
 from gside import db
 from gside.db import (
     _build_panel_from_manifest,
+    _check_ani,
     _check_mash,
-    _check_panel,
     _copy_from_source,
     _download_mash_zenodo,
     _try_download_panel_release,
@@ -43,14 +43,15 @@ class TestStatus:
     def test_empty_all_not_ready(self, root):
         status = db_status()
         assert set(status) == {
-            "D1_marker",
-            "D2_ani",
-            "D3_mash",
-            "D4_sourmash",
+            "marker",
+            "ani",
+            "mash",
+            "sourmash",
+            "gtdbtk",
         }
-        assert [status[k]["tier"] for k in ("D1_marker", "D2_ani", "D3_mash")] == [
-            "mini",
-            "panel",
+        assert [status[k]["layer"] for k in ("marker", "ani", "mash")] == [
+            "marker",
+            "ani",
             "mash",
         ]
         assert not any(v["ready"] for v in status.values())
@@ -61,12 +62,18 @@ class TestStatus:
         _touch(root / "D3_mash" / "default" / "payload.bin")
         _touch(root / "D4_sourmash" / "default" / "gtdb-reps-k31.zip")
         _touch(root / "D4_sourmash" / "default" / "lineages.csv")
+        gtdb = root / "gtdb"
+        (gtdb / "taxonomy").mkdir(parents=True)
+        (gtdb / "markers").mkdir()
+        gtdbtk = root / "D5_gtdbtk" / "default"
+        gtdbtk.mkdir(parents=True)
+        (gtdbtk / "metadata.yaml").write_text(f"data_path: {gtdb}\n")
         status = db_status()
         assert all(v["ready"] for v in status.values())
 
     def test_panel_sketch_as_file(self, root):
         _touch(root / "D2_ani" / "default" / "panel.sketch")
-        assert _check_panel()
+        assert _check_ani()
 
     def test_mash_msh(self, root):
         _touch(root / "D3_mash" / "default" / "mash.msh")
@@ -74,23 +81,29 @@ class TestStatus:
 
 
 class TestSetupTiers:
-    def test_mini_ships_with_repo(self):
-        assert db_setup("mini") == {"info": "mini tier ships with repo"}
+    def test_marker_ships_with_repo(self, root, tmp_path, monkeypatch):
+        bundled = tmp_path / "bundled" / "D1_marker" / "default"
+        bundled.mkdir(parents=True)
+        (bundled / "markers.fasta").write_text(">gside|db=t|gene=g1|acc=x|func=primary\nACGT\n")
+        (bundled / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", tmp_path / "bundled")
+        result = db_setup("marker")
+        assert result["marker"].startswith("materialized")
 
     def test_unknown_tier(self):
-        with pytest.raises(ValueError, match="unknown tier"):
+        with pytest.raises(ValueError, match="unknown layer"):
             db_setup("wat")
 
     def test_already_ready(self, root):
         _touch(root / "D2_ani" / "default" / "panel.sketch" / "sketches.db")
         _touch(root / "D3_mash" / "default" / "mash.msh")
-        assert db_setup("panel") == {"D2_ani": "already ready"}
-        assert db_setup("mash") == {"D3_mash": "already ready"}
+        assert db_setup("ani") == {"ani": "already ready"}
+        assert db_setup("mash") == {"mash": "already ready"}
 
-    def test_all_tier_covers_panel_and_mash(self, root):
+    def test_all_tier_covers_ani_and_mash(self, root):
         _touch(root / "D2_ani" / "default" / "panel.sketch" / "sketches.db")
         _touch(root / "D3_mash" / "default" / "mash.msh")
-        assert db_setup("all") == {"D2_ani": "already ready", "D3_mash": "already ready"}
+        assert db_setup("all") == {"ani": "already ready", "mash": "already ready"}
 
 
 class TestCopyFromSource:
@@ -246,19 +259,19 @@ class TestSourmashTier:
     def test_already_ready(self, root):
         _touch(root / "D4_sourmash" / "default" / "gtdb-reps-k31.zip")
         _touch(root / "D4_sourmash" / "default" / "lineages.csv")
-        assert db_setup("sourmash") == {"D4_sourmash": "already ready"}
+        assert db_setup("sourmash") == {"sourmash": "already ready"}
 
     def test_status_row(self, root):
         _touch(root / "D4_sourmash" / "default" / "gtdb-reps-k31.zip")
         _touch(root / "D4_sourmash" / "default" / "lineages.csv")
-        assert db_status()["D4_sourmash"]["ready"]
+        assert db_status()["sourmash"]["ready"]
 
     def test_download_failure(self, root, monkeypatch):
         def boom(url, dst):
             raise OSError("offline")
 
         monkeypatch.setattr(db, "_download_file", boom)
-        msg = db_setup("sourmash")["D4_sourmash"]
+        msg = db_setup("sourmash")["sourmash"]
         assert msg.startswith("ERROR: farm download failed")
 
     def test_download_renames_in_place(self, root, monkeypatch, tmp_path):
@@ -268,7 +281,7 @@ class TestSourmashTier:
         monkeypatch.setattr(db, "_download_file", fake_download)
         monkeypatch.setattr(db, "SOURMASH_SIG_SHA256", hashlib.sha256(b"x").hexdigest())
         monkeypatch.setattr(db, "SOURMASH_LINEAGES_SHA256", hashlib.sha256(b"x").hexdigest())
-        msg = db_setup("sourmash")["D4_sourmash"]
+        msg = db_setup("sourmash")["sourmash"]
         assert msg.startswith("downloaded from farm.cse.ucdavis.edu")
         assert (root / "D4_sourmash" / "default" / "gtdb-reps-k31.zip").is_file()
         assert (root / "D4_sourmash" / "default" / "lineages.csv").is_file()
@@ -277,7 +290,7 @@ class TestSourmashTier:
         src = tmp_path / "D4_sourmash"
         _touch(src / "gtdb-reps-k31.zip")
         _touch(src / "lineages.csv")
-        assert db_setup("sourmash", source=str(tmp_path))["D4_sourmash"].startswith("copied from")
+        assert db_setup("sourmash", source=str(tmp_path))["sourmash"].startswith("copied from")
 
 
 class TestSetupDownloadPaths:
@@ -287,12 +300,12 @@ class TestSetupDownloadPaths:
         monkeypatch.setattr(
             db, "_build_panel_from_manifest", lambda dst: calls.append(dst) or "built!"
         )
-        assert db_setup("panel")["D2_ani"] == "built!"
+        assert db_setup("ani")["ani"] == "built!"
         assert calls[0] == root / "D2_ani"
 
     def test_panel_download_success(self, root, monkeypatch):
         monkeypatch.setattr(db, "_try_download_panel_release", lambda dst: "downloaded!")
-        assert db_setup("panel")["D2_ani"] == "downloaded!"
+        assert db_setup("ani")["ani"] == "downloaded!"
 
     def test_panel_release_publishes_taxa_map(self, root, monkeypatch, tmp_path):
         manifests = tmp_path / "manifests"
@@ -300,16 +313,16 @@ class TestSetupDownloadPaths:
         (manifests / "metadata.tsv").write_text("fna\tspecies\nGCF_1.fna\tSpecies one\n")
         monkeypatch.setattr(db, "_MANIFEST_DIR", manifests)
         monkeypatch.setattr(db, "_try_download_panel_release", lambda dst: "downloaded!")
-        db_setup("panel")
+        db_setup("ani")
         assert (root / "D2_ani" / "default" / "metadata.tsv").is_file()
 
     def test_mash_download_path(self, root, monkeypatch):
         monkeypatch.setattr(db, "_download_mash_zenodo", lambda dst: "dl!")
-        assert db_setup("mash")["D3_mash"] == "dl!"
+        assert db_setup("mash")["mash"] == "dl!"
 
     def test_sourmash_download_path(self, root, monkeypatch):
         monkeypatch.setattr(db, "_download_sourmash_farm", lambda dst: "dl!")
-        assert db_setup("sourmash")["D4_sourmash"] == "dl!"
+        assert db_setup("sourmash")["sourmash"] == "dl!"
 
 
 class TestRunSetupArgs:
@@ -321,11 +334,11 @@ class TestRunSetupArgs:
         assert run_db_command(["setup", "--tier", "mash", "--source", "/s"]) == 0
         assert seen == {"tier": "mash", "source": "/s"}
 
-    def test_bare_setup_defaults_panel(self, monkeypatch):
+    def test_bare_setup_defaults_ani(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(db, "db_setup", lambda tier, source="": seen.update(tier=tier) or {})
         assert run_db_command(["setup"]) == 0
-        assert seen == {"tier": "panel"}
+        assert seen == {"tier": "ani"}
 
     def test_unknown_args_skipped(self, monkeypatch):
         monkeypatch.setattr(db, "db_setup", lambda tier, source="": {})
@@ -335,11 +348,11 @@ class TestRunSetupArgs:
 class TestSetupSourcePaths:
     def test_panel_source(self, root, tmp_path):
         _touch(tmp_path / "src" / "D2_ani" / "panel.sketch" / "sketches.db")
-        assert db_setup("panel", source=str(tmp_path / "src"))["D2_ani"].startswith("copied from")
+        assert db_setup("ani", source=str(tmp_path / "src"))["ani"].startswith("copied from")
 
     def test_mash_source(self, root, tmp_path):
         _touch(tmp_path / "src" / "D3_mash" / "mash.msh")
-        assert db_setup("mash", source=str(tmp_path / "src"))["D3_mash"].startswith("copied from")
+        assert db_setup("mash", source=str(tmp_path / "src"))["mash"].startswith("copied from")
 
 
 class TestSourmashRenameErrors:
@@ -355,7 +368,7 @@ class TestSourmashRenameErrors:
         # Pre-existing directory at the rename target makes os.rename fail.
         (dst / "default").mkdir(exist_ok=True)
         (dst / "default" / "lineages.csv").mkdir()
-        msg = db_setup("sourmash")["D4_sourmash"]
+        msg = db_setup("sourmash")["sourmash"]
         assert msg.startswith("ERROR:")
 
     def test_incomplete(self, root, monkeypatch):
@@ -366,7 +379,7 @@ class TestSourmashRenameErrors:
         monkeypatch.setattr(db, "SOURMASH_SIG_SHA256", hashlib.sha256(b"x").hexdigest())
         monkeypatch.setattr(db, "SOURMASH_LINEAGES_SHA256", hashlib.sha256(b"x").hexdigest())
         monkeypatch.setattr(db, "_check_sourmash", lambda: False)
-        assert db_setup("sourmash")["D4_sourmash"].startswith("ERROR: download incomplete")
+        assert db_setup("sourmash")["sourmash"].startswith("ERROR: download incomplete")
 
 
 class TestPinnedChecksumConstants:
@@ -571,7 +584,7 @@ class TestSourmashChecksumOverride:
             db, "_download_file", lambda url, dst: Path(dst).write_bytes(b"payload")
         )
         monkeypatch.setenv("GSIDE_SOURMASH_SIG_SHA256", "0" * 64)
-        msg = db_setup("sourmash")["D4_sourmash"]
+        msg = db_setup("sourmash")["sourmash"]
         assert msg.startswith("ERROR: SHA256 mismatch")
 
     def test_env_override_accepts_matching_digest(self, root, monkeypatch):
@@ -582,7 +595,7 @@ class TestSourmashChecksumOverride:
 
         monkeypatch.setenv("GSIDE_SOURMASH_SIG_SHA256", _hashlib.sha256(b"payload").hexdigest())
         monkeypatch.setattr(db, "SOURMASH_LINEAGES_SHA256", _hashlib.sha256(b"payload").hexdigest())
-        msg = db_setup("sourmash")["D4_sourmash"]
+        msg = db_setup("sourmash")["sourmash"]
         assert msg.startswith("downloaded from farm.cse.ucdavis.edu")
 
 
@@ -753,7 +766,7 @@ class TestFormatDatabases:
         assert marker_dbs[0]["ready"] is False  # no bundled D1_marker in tmp root
         assert marker_dbs[1]["default"] is False
         assert payload["modes"]["ani"][0]["name"] == "default"
-        assert payload["tiers"]["panel"]["items"] == ["D2_ani"]
+        assert payload["layers"]["ani"]["items"] == ["D2_ani"]
 
     def test_status_uses_same_view(self, root):
         self._marker_family_db(root)
@@ -767,7 +780,7 @@ class TestFormatDatabases:
 
         self._marker_family_db(root)
         payload = json_mod.loads(TOOL_HANDLERS["db_list"]({}))
-        assert "modes" in payload and "tiers" in payload
+        assert "modes" in payload and "layers" in payload
         assert payload["modes"]["marker"][1]["name"] == "food"
 
 
@@ -785,7 +798,7 @@ class TestFormatStatus:
 
     def test_json_is_database_view(self, root):
         payload = json.loads(db.format_status("json"))
-        assert set(payload) == {"modes", "tiers", "root", "root_source"}
+        assert set(payload) == {"modes", "layers", "root", "root_source"}
         assert "marker" in payload["modes"]
         assert payload["root"] == str(db.SPECIES_DB_DIR)
 

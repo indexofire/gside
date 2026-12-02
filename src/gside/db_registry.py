@@ -1,20 +1,21 @@
-"""Named per-mode databases: resolution, enumeration, and validation.
+"""Named per-layer databases: resolution, enumeration, and validation.
 
-A mode can draw on several databases. Every mode owns one tier directory
-(``D1_marker``/``D2_ani``/``D3_mash``/``D4_sourmash``) and the databases live
-**inside** it, one subdirectory per database — the ``default`` database plus
-any number of named ones (``data/db/D1_marker/default``,
-``data/db/D1_marker/cpin``). The (mode, name) pair is unique because names
+Every identification layer owns one tier directory — ``D1_marker``,
+``D2_ani``, ``D3_mash``, ``D4_sourmash`` or ``D5_gtdbtk`` — and databases
+live **inside** it, one subdirectory per database: the ``default`` database
+plus any number of named ones (``data/db/D1_marker/default``,
+``data/db/D1_marker/cpin``). The (layer, name) pair is unique because names
 are unique inside a single directory. A ``-d/--db`` value resolves as:
 
 1. an existing directory path → used directly (layout must validate);
 2. the reserved name ``default`` → ``<root>/<tier>/default``;
 3. a name → ``<root>/<tier>/<name>``.
 
-``MODE:NAME`` qualifies a selection when several database-capable modes run
-in one invocation (``-m marker+panel``); the prefix accepts the mode name or
-the tier alias (``ani:`` == ``panel:``, ``mash:`` == ``mash_refseq:``).
-Modes without a tier (``gtdbtk``) reject selections with an actionable error.
+``LAYER:NAME`` qualifies a selection when several database-capable layers run
+in one invocation (``-m marker+ani``); the prefix accepts the canonical layer
+name or a legacy mode spelling (``panel:`` == ``ani:``, ``mash_refseq:`` ==
+``mash:``). All five layers support named databases, including ``gtdbtk``
+(whose D5 entries point at external GTDB-Tk reference data).
 """
 
 from __future__ import annotations
@@ -22,24 +23,27 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from gside import config
 
-FAMILY_BY_MODE: dict[str, str] = {
-    "marker": "marker",
-    "ani": "ani",
-    "mash": "mash",
-    "sourmash": "sourmash",
-}
+#: Canonical identification layers, in D1..D5 order.
+LAYER_MODES: tuple[str, ...] = ("marker", "ani", "mash", "sourmash", "gtdbtk")
+
+# Backwards-compatible name for the layer → family map. Families are now
+# identical to layer names; keeping the mapping avoids a second vocabulary.
+FAMILY_BY_MODE: dict[str, str] = {mode: mode for mode in LAYER_MODES}
 
 # Legacy mode spellings accepted in ``-d MODE:`` prefixes and normalized to
 # the canonical names (which mirror the tier directories).
-_FAMILY_ALIAS: dict[str, str] = {"panel": "ani", "mash_refseq": "mash"}
+_FAMILY_ALIAS: dict[str, str] = {"panel": "ani", "mash_refseq": "mash", "mini": "marker"}
 
 _TIER_DIR_BY_MODE: dict[str, str] = {
     "marker": "D1_marker",
     "ani": "D2_ani",
     "mash": "D3_mash",
     "sourmash": "D4_sourmash",
+    "gtdbtk": "D5_gtdbtk",
 }
 
 DEFAULT_NAME = "default"
@@ -47,9 +51,11 @@ DEFAULT_NAME = "default"
 __all__ = [
     "DbChoice",
     "FAMILY_BY_MODE",
+    "LAYER_MODES",
     "DEFAULT_NAME",
     "default_db_dir",
     "enumerate_databases",
+    "gtdbtk_data_dir",
     "layout_valid",
     "parse_db_value",
     "resolve_db",
@@ -60,7 +66,7 @@ __all__ = [
 
 @dataclass(frozen=True)
 class DbChoice:
-    """One resolved database for one mode."""
+    """One resolved database for one layer."""
 
     mode: str
     name: str
@@ -73,12 +79,12 @@ def _effective_root(root: str | Path | None) -> Path:
 
 
 def tier_dir(mode: str, root: str | Path | None = None) -> Path:
-    """The mode's tier directory (``D1_marker``/…), which holds its databases."""
+    """The layer's tier directory (``D1_marker`` … ``D5_gtdbtk``)."""
     return _effective_root(root) / _TIER_DIR_BY_MODE[mode]
 
 
 def default_db_dir(mode: str, root: str | Path | None = None) -> Path:
-    """The mode's default database: ``<root>/<tier>/default``."""
+    """The layer's default database: ``<root>/<tier>/default``."""
     return tier_dir(mode, root) / DEFAULT_NAME
 
 
@@ -87,7 +93,9 @@ def _layout_requirements(mode: str) -> tuple[tuple[str, ...], ...]:
 
     Marker databases keep the stricter ``MarkerDatabase`` contract (checked
     directly in :func:`layout_valid`); the groups below mirror
-    ``db._COMPONENTS`` readiness probes for the sketch families.
+    ``db._COMPONENTS`` readiness probes for the sketch families. GTDB-Tk
+    databases are pointers to external reference data and are validated by
+    :func:`gtdbtk_data_dir` instead.
     """
     if mode == "ani":
         return (("panel.sketch/sketches.db",), ("panel.sketch",))
@@ -96,6 +104,54 @@ def _layout_requirements(mode: str) -> tuple[tuple[str, ...], ...]:
     if mode == "sourmash":
         return (("gtdb-reps-k31.zip", "lineages.csv"),)
     raise ValueError(f"{mode} does not support named databases")
+
+
+def _metadata_mapping(path: Path) -> dict[str, object]:
+    metadata_path = path / "metadata.yaml"
+    if not metadata_path.is_file():
+        return {}
+    try:
+        loaded = yaml.safe_load(metadata_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _looks_like_gtdbtk_data(path: Path) -> bool:
+    """True when *path* has the landmark directories of a GTDB-Tk release."""
+    return (
+        path.is_dir()
+        and (path / "taxonomy").is_dir()
+        and ((path / "markers").is_dir() or (path / "pplacer").is_dir())
+    )
+
+
+def gtdbtk_data_dir(path: str | Path) -> Path | None:
+    """Resolve a ``D5_gtdbtk`` entry to its GTDB-Tk reference directory.
+
+    A D5 database is deliberately a *pointer*: GTDB-Tk data is ~98GB and is
+    installed with the official GTDB-Tk tooling, not copied by gside. The
+    entry may be:
+
+    * a directory with ``metadata.yaml`` declaring ``data_path`` (absolute or
+      relative to the entry);
+    * a symlink (or directory) that itself contains the GTDB-Tk landmarks
+      ``taxonomy/`` plus ``markers/`` or ``pplacer/``.
+    """
+    entry = Path(path).expanduser()
+    if not entry.is_dir():
+        return None
+    metadata = _metadata_mapping(entry)
+    raw = str(metadata.get("data_path") or "").strip()
+    if raw:
+        candidate = Path(raw).expanduser()
+        if not candidate.is_absolute():
+            candidate = entry / candidate
+        if _looks_like_gtdbtk_data(candidate):
+            return candidate.resolve()
+    if _looks_like_gtdbtk_data(entry):
+        return entry.resolve()
+    return None
 
 
 def layout_valid(mode: str, path: Path) -> bool:
@@ -110,6 +166,8 @@ def layout_valid(mode: str, path: Path) -> bool:
         except ValueError:
             return False
         return True
+    if mode == "gtdbtk":
+        return gtdbtk_data_dir(path) is not None
     groups = _layout_requirements(mode)
     return any(all((path / rel).exists() for rel in group) for group in groups)
 
@@ -144,7 +202,7 @@ def resolve_db(mode: str, value: str, root: str | Path | None = None) -> DbChoic
     mode = _FAMILY_ALIAS.get(mode, mode)
     if mode not in FAMILY_BY_MODE:
         raise ValueError(
-            f"{mode} does not support named databases; pick one of: marker, ani, mash, sourmash"
+            f"{mode} does not support named databases; pick one of: {', '.join(LAYER_MODES)}"
         )
     base = _effective_root(root)
     tier = base / _TIER_DIR_BY_MODE[mode]
@@ -194,12 +252,12 @@ def resolve_selections(
             if not active_family_modes:
                 raise ValueError(
                     "no mode in this invocation supports named databases "
-                    "(supported: marker, ani, mash, sourmash)"
+                    f"(supported: {', '.join(LAYER_MODES)})"
                 )
             raise ValueError(
                 "several database-capable modes in this invocation "
                 f"({', '.join(active_family_modes)}); qualify the database: "
-                "e.g. --db marker:food --db panel:lab2026"
+                "e.g. --db marker:food --db ani:lab2026"
             )
         if mode not in modes:
             raise ValueError(
@@ -215,10 +273,10 @@ def resolve_selections(
 
 
 def enumerate_databases(root: str | Path | None = None) -> dict[str, list[DbChoice]]:
-    """Default database + every valid named database, per database-capable mode."""
+    """Default database + every valid named database, per layer."""
     base = _effective_root(root)
     databases: dict[str, list[DbChoice]] = {}
-    for mode in FAMILY_BY_MODE:
+    for mode in LAYER_MODES:
         tier = base / _TIER_DIR_BY_MODE[mode]
         default = tier / DEFAULT_NAME
         entries = [
