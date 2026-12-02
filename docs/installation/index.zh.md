@@ -1,6 +1,6 @@
 # 安装
 
-安装 Python 包、准备数据库层级，并检查随包分发的 marker 数据库。
+安装 Python 包并准备数据库层级。
 
 <div class="grid cards" markdown>
 
@@ -19,13 +19,5 @@
     选择并准备 ani、mash、sourmash、gtdbtk 数据库层。
 
     [数据库](databases.zh.md)
-
--   **Marker 数据库**
-
-    ---
-
-    查看、定制或替换随包分发的 marker 数据库及其 BLAST 索引。
-
-    [Marker 数据库](marker-database.zh.md)
 
 </div>

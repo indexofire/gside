@@ -79,12 +79,12 @@ nav:
     - installation/index.md
     - Quick Start: installation/quick-start.md
     - Databases: installation/databases.md
-    - Marker Database: installation/marker-database.md
   - Usage:
     - usage/index.md
     - Python API: usage/python-api.md
     - CLI Reference: usage/cli.md
     - Custom Databases: usage/custom-databases.md
+    - Marker Database: usage/marker-database.md
     - Identification Modes: usage/modes.md
   - Architecture:
     - architecture/index.md

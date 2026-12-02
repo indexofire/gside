@@ -14,6 +14,7 @@ lives in the [gmeta](https://github.com/indexofire/gmeta) tool.
 | Call identification engines from Python | [Python API](usage/python-api.md) |
 | Learn every CLI flag | [CLI reference](usage/cli.md) |
 | Understand marker/ANI/sketch/GTDB modes | [Identification modes](usage/modes.md) |
+| See pathogens and marker genes in the bundled marker databases | [Marker database](usage/marker-database.md) |
 | Prepare databases | [Databases](installation/databases.md) |
 | Use my own marker database | [Custom marker databases](usage/custom-databases.md) |
 | Consume JSON output safely | [JSON output contract](reference/json-contract.md) |

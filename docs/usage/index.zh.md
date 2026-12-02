@@ -28,6 +28,14 @@
 
     [自定义数据库](custom-databases.zh.md)
 
+-   **Marker 数据库**
+
+    ---
+
+    随包 `default` 与 `cpin` 数据库可检测的病原、对应 marker 基因与规则阈值。
+
+    [Marker 数据库](marker-database.zh.md)
+
 -   **鉴定模式**
 
     ---

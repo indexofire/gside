@@ -29,6 +29,15 @@ identification modes.
 
     [Custom databases](custom-databases.md)
 
+-   **Marker Database**
+
+    ---
+
+    Pathogens detectable by the bundled `default` and `cpin` marker
+    databases, with their marker genes and rule thresholds.
+
+    [Marker database](marker-database.md)
+
 -   **Identification Modes**
 
     ---

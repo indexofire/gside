@@ -156,3 +156,39 @@ class TestCoverageFloorConsistency:
 
     def test_floors_agree(self):
         assert len(set(self._floor_sources())) == 1
+
+
+class TestMarkerDatabaseDocs:
+    def test_document_lives_under_usage(self):
+        assert (_DOCS / "usage" / "marker-database.md").is_file()
+        assert (_DOCS / "usage" / "marker-database.zh.md").is_file()
+        assert not (_DOCS / "installation" / "marker-database.md").exists()
+
+    def test_both_bundled_databases_are_documented(self):
+        en = _read("usage", "marker-database.md")
+        zh = _read("usage", "marker-database.zh.md")
+        for token in ("D1_marker/default", "D1_marker/cpin", "48", "34", "82"):
+            assert token in en, token
+            assert token in zh, token
+        for gene in ("bima-bm", "its-cryptococcus", "gyrb-ahyd"):
+            assert gene in en
+            assert gene in zh
+
+    def test_navigation_places_it_under_usage(self):
+        nav = _mkdocs_config()["nav"]
+
+        def targets(entries) -> list[str]:
+            found: list[str] = []
+            for entry in entries:
+                if isinstance(entry, str):
+                    found.append(entry)
+                elif isinstance(entry, list):
+                    found.extend(targets(entry))
+                elif isinstance(entry, dict):
+                    found.extend(targets(list(entry.values())))
+            return found
+
+        usage = next(item["Usage"] for item in nav if "Usage" in item)
+        assert "usage/marker-database.md" in targets(usage)
+        installation = next(item["Installation"] for item in nav if "Installation" in item)
+        assert "installation/marker-database.md" not in targets(installation)

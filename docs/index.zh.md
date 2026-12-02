@@ -10,6 +10,7 @@
 | 在 Python 中调用鉴定引擎 | [Python API](usage/python-api.zh.md) |
 | 查所有 CLI 参数 | [CLI 参考](usage/cli.zh.md) |
 | 理解 marker/ANI/sketch/GTDB 模式 | [鉴定模式](usage/modes.zh.md) |
+| 查看内置 marker 数据库可检测的病原与基因 | [Marker 数据库](usage/marker-database.zh.md) |
 | 准备数据库 | [数据库](installation/databases.zh.md) |
 | 使用自定义 marker 数据库 | [自定义 marker 数据库](usage/custom-databases.zh.md) |
 | 安全消费 JSON 输出 | [JSON 输出契约](reference/json-contract.zh.md) |

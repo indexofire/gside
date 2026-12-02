@@ -1,45 +1,75 @@
-# 标记基因数据库
+# Marker Gene Database
 
-标记基因数据库（`data/db/D1_marker/`，随仓库分发的 **marker** 层）驱动默认的
-`-m marker` 鉴定：`blastn` 将查询 contigs 比对到 188 条精选参考序列，
-再由 48 条物种规则把命中转化为判定。gside 是物种鉴定引擎：每条参考均
-锚定可核查的 NCBI/RefSeq accession，并经参考基因组及（如有）100 株
-真实世界面板 blast 验证。种下分型是 gspec 的职责——霍乱弧菌 O1/O139
-血清群库已移交该处
-（`gspec screen --db vc_serogroup`）。志贺菌同样只报**属级** `Shigella`
-（uidA+ipaH、lacY 阴性），并在结果 notes 中注明种/血清型分型交给 gspec。
+The marker database (`data/db/D1_marker/`, the bundled **marker** layer) powers
+the default `-m marker` identification. It ships **two databases**:
 
-## marker 鉴定流程
+- `default` — 48 rules over 188 curated marker sequences;
+- `cpin` — 34 additional CPIN rules over 62 sequences, declaring
+  `extends: default`, so selecting `-d cpin` runs both databases together.
 
-**FASTA**：见下述流程。**FASTQ**：用 minimap2 将读段比对到同一份
-`markers.fasta`（短读 `-x sr`，长读 `-x map-ont`），每个基因的 breadth 取
-覆盖到的参考区间并集，identity 与规则阈值完全相同。读段只需约 1× 基因组
-覆盖；详见[鉴定模式](../usage/modes.md)。
+gside is a species-identification engine: every reference is anchored to a
+verifiable NCBI/RefSeq accession and was validated by blast against its
+reference genome and, where available, a 100-genome real-world panel.
+Sub-species typing is gspec's job — the V. cholerae O1/O139 serogroup database
+lives there (`gspec screen --db vc_serogroup`). Shigella follows the same rule:
+gside reports the **genus** `Shigella` only (uidA+ipaH, lacY-negative) and adds
+a note pointing at gspec for species/serotype discrimination.
 
-1. `blastn` 将 contigs 比对到预建的 `markers_blastdb`（evalue 1e-10，词长 11）。
-2. 命中需通过全局阈值：identity >= 85% 且 coverage >= 60%；逐基因最佳命中
-   在**通过阈值的命中中**选取，短小的高一致性片段不会挤掉全长匹配。
-3. 每个基因的最佳命中进入物种规则：规则内基因命中数达到 `min_hits` 且
-   identity 不低于 `min_identity` 时规则触发；命中数最多的规则获胜。
-4. 命中基因平均 identity >= 90% 判 **high** 置信度，否则 **medium**；
-   临界命中的 marker 结果会建议进行 ANI 复核。
+For a user-provided marker database, see
+[Custom marker databases](custom-databases.md). The algorithm is the same;
+only the FASTA/rules change.
 
-规则文件格式见[标记规则](../reference/marker-rules.zh.md)，marker 与 ANI 方法的仲裁关系见
-[鉴定模式](../usage/modes.zh.md)。
+## Bundled databases
 
-## 基因角色
+| Database | Directory | Rules | Marker sequences | Scope |
+|---|---|---|---|---|
+| `default` | `D1_marker/default` | 48 | 188 | Common enteric, respiratory and natural-focus pathogens |
+| `cpin` | `D1_marker/cpin` | 34 | 62 | CPIN select agents, uncommon bacteria, and 13 fungal ITS barcodes |
 
-| 角色 | 含义 | 数量 |
-|---|---|---|
-| `primary` | 定义物种的标记；规则的 `genes` 从这里选 | 139 |
-| `confirm` | 与判定一起报告的佐证 | 26 |
-| `typing` | 亚型/毒素型报告（如 BoNT 血清型） | 3 |
-| `virulence` | 毒力/产毒状态报告；不参与种级判定 | 2 |
-| `control` | reads 模式单拷贝深度对照；不进入规则 | 18 |
+`cpin` is additive, not a replacement: its `metadata.yaml` declares
+`extends: default`, so `-d cpin` and `-d default -d cpin` are equivalent and
+cover **82 rule labels** in total. Run `-d default` (or omit `-d`) for the base
+database only. See [Custom databases](custom-databases.md) for the `extends`
+semantics.
 
-## 基因清单（188 条序列）
+## How marker identification works
 
-| 基因 | 角色 | 参考序列 |
+**FASTA**: the path below. **FASTQ**: minimap2 maps reads to the same
+`markers.fasta` (`-x sr` for short reads, `-x map-ont` for long), per-gene
+breadth is the union of the covered reference intervals, and the identity and
+rule thresholds are identical. Reads only need ~1x genome coverage; see
+[Identification Modes](modes.md#l1-marker-target-gene-combination).
+
+1. `blastn` aligns contigs against the pre-built `markers_blastdb`
+   (evalue 1e-10, word size 11).
+2. Hits pass the global thresholds: identity >= 85% and coverage >= 60%; the
+   best hit per gene is selected **among passing hits**, so a short
+   high-identity fragment cannot displace a full-length match.
+3. The best hit per gene feeds the species rules: a rule fires when enough of
+   its genes (`min_hits`) match at `min_identity` or better; the rule with the
+   most matched genes wins.
+4. Mean identity of matched genes >= 90% reports **high** confidence,
+   otherwise **medium**; near-threshold marker calls suggest an ANI recheck.
+
+See [Marker Rules](../reference/marker-rules.md) for the rule-file format and
+[Identification Modes](modes.md) for how marker results arbitrate
+against ANI methods.
+
+## Gene roles
+
+| Role | Meaning | `default` | `cpin` |
+|---|---|---|---|
+| `primary` | Species-defining marker; a rule's `genes` draw from these | 139 | 48 |
+| `confirm` | Corroborating evidence reported alongside the verdict | 26 | 4 |
+| `typing` | Subtype/toxin-type reporting (e.g. BoNT serotypes) | 3 | 0 |
+| `virulence` | Virulence/toxigenicity reporting; never gates the species call | 2 | 0 |
+| `control` | Single-copy reads-mode depth controls; never rule genes | 18 | 10 |
+
+## Gene inventory
+
+### default database (188 sequences)
+
+| Gene | Role | Reference |
 |---|---|---|
 | `ail` | primary | NC_008800.1:2007722-2008258 attachment invasion locus ail, pathogenic-bioserotype marker [Yersinia enterocolitica 8081] |
 | `asst` | primary | NC_015761.1:34270-35988 aryl-sulfate sulfotransferase [Salmonella bongori NCTC 12419] |
@@ -230,9 +260,78 @@
 | `rpob-streptococcus_pyogenes` | control | NC_002737.1:94763-95380 rpoB [Streptococcus pyogenes] |
 | `rpob-vibrio_parahaemolyticus` | control | NC_004603.1:3114701-3115624 rpoB [Vibrio parahaemolyticus] |
 
-## 物种覆盖（48 条规则）
+### cpin database (62 sequences)
 
-| 物种 | 规则基因 | 最少命中 | 最低一致性 | 约束 |
+| Gene | Role | Accession / reference |
+|---|---|---|
+| `bp26` | primary | GCF_000742195.1:DK47_RS01655 |
+| `omp25` | primary | GCF_000742195.1:DK47_RS05110 |
+| `flab` | primary | GCF_000008685.2:BB_RS00725 |
+| `ospa` | primary | GCF_000008685.2:BB_RS05180 |
+| `inv-yptb` | primary | GCF_000834295.1:BZ17_RS04710 |
+| `virf` | primary | GCF_000834295.1:BZ17_RS00485 |
+| `rpob-cf` | primary | GCF_011064845.1:G4551_RS22445 |
+| `groel-anaplasma` | primary | GCF_000013125.1:APH_RS01055 |
+| `rpob-eal` | primary | GCF_988247085.1:ADA2X2_RS04935 |
+| `gyrb-eal` | primary | GCF_988247085.1:ADA2X2_RS06375 |
+| `huga` | primary | GCF_057076405.1:ACLFAZ_RS09910 |
+| `rpob-vf` | primary | GCF_002796765.2:CV024_RS15015 |
+| `gyrb-vf` | primary | CV024_RS01000 DNA topoisomerase (ATP-hydrolyzing) subunit B [GCF_002796765.2] |
+| `tul4` | primary | GCF_000833335.1:AW21_RS05940 |
+| `fopa` | primary | GCF_000833335.1:AW21_RS00545 |
+| `bima-bm` | primary | GCF_000011705.1:BMA_RS19640 |
+| `rpob-bg` | primary | GCF_000194745.1:BGLA_RS01430 |
+| `gyrb-bg` | primary | GCF_000194745.1:BGLA_RS00015 |
+| `hsp65` | primary | GCF_000009805.1:NFA_RS26175 |
+| `gyrb-no` | primary | GCF_000009805.1:NFA_RS00030 |
+| `glta-bartonella` | primary | GCF_058804955.1:AC3B40_RS02630 |
+| `rpob-bh` | primary | GCF_058804955.1:AC3B40_RS02490 |
+| `glta-rickettsia` | primary | GCF_044059125.1:Q3C06_RS02045 |
+| `ompb` | primary | GCF_044059125.1:Q3C06_RS00930 |
+| `ompa-cps2` | primary | major outer membrane protein [C. psittaci 01DC12] |
+| `its-cryptococcus` | primary | ITS1 [QB149920.1] |
+| `its-aspergillus` | primary | ITS1 [QB226617.1] |
+| `its-pneumocystis` | primary | ITS1 [OR475700.1] |
+| `its-coccidioides` | primary | ITS1 [MH855473.1] |
+| `its-histoplasma` | primary | ITS1 [PZ136800.1] |
+| `its-blastomyces` | primary | ITS1 [MH859201.1] |
+| `its-paracoccidioides` | primary | ITS1 [MH860706.1] |
+| `its-talaromyces` | primary | ITS1 [MH862158.1] |
+| `its-rhinocladiella` | primary | ITS1 [QB145340.1] |
+| `its-cladophialophora` | primary | ITS1 [PZ950024.1] |
+| `its-fusarium` | primary | ITS1 [QB240736.1] |
+| `its-sporothrix` | primary | ITS1 [MH859027.1] |
+| `its-candida` | primary | ITS1-5.8S-ITS2 [GCF_000182965.3] |
+| `ompa-cps` | primary | major outer membrane protein ompA [Chlamydia psittaci] |
+| `rpob-plesiomonas_shigelloides` | control | rpoB window [GCF_057076405.1; NZ_CP178175.1] |
+| `rpob-yersinia_pseudotuberculosis` | control | rpoB window [GCF_000834295.1; NZ_CP009712.1] |
+| `rpob-brucella` | control | rpoB window [GCF_000742195.1; DK47_RS02685] |
+| `rpob-borrelia_burgdorferi` | control | rpoB window [GCF_000008685.2; BB_RS01915] |
+| `rpob-burkholderia_mallei` | control | rpoB window [GCF_000011705.1; BMA_RS12510] |
+| `rpob-chlamydia_psittaci` | control | rpoB window [GCF_000191925.1; CPSIT_RS03430] |
+| `rpob-bartonella` | control | rpoB window [GCF_058804955.1; AC3B40_RS02490] |
+| `rpob-rickettsiaceae` | control | rpoB window [GCF_044059125.1; Q3C06_RS03395] |
+| `rpob-anaplasmataceae` | control | rpoB window [GCF_000013125.1; APH_RS04060] |
+| `rpob-francisella_tularensis` | control | rpoB window [GCF_000833335.1; AW21_RS02655] |
+| `16s-rickettsiaceae` | primary | PV716478.1 — Rickettsia rickettsii 16S rRNA family barcode (1427bp; PV716478.1) |
+| `16s-anaplasmataceae` | primary | AF147752.2 — Ehrlichia chaffeensis 16S rRNA family barcode (1435bp; AF147752.2) |
+| `bena-aspergillus` | confirm | PZ612096.1 — Aspergillus benA beta-tubulin barcode (506bp; Penicillium/Talaromyces 0/199 at 85%) |
+| `tef1-fusarium` | confirm | QB150418.1 — Fusarium TEF1 translation elongation factor 1-alpha barcode (683bp; Trichoderma 0/87 at 85%) |
+| `mtlsu-pneumocystis` | confirm | PZ378845.1 — Pneumocystis jirovecii mtLSU rRNA barcode (255bp) |
+| `ahh1` | confirm | PZ301496.1 — hemolysin ahh1 [Aeromonas hydrophila] |
+| `gyrb-ahyd` | primary | GCF_000586055.1:ASM58605v1 — Aeromonas hydrophila gyrB (2412bp); 100/100 panel at 97%, nearest A. dhakensis max 95.7% |
+| `gyrb-acav` | primary | GCF_056863505.1:ASM5686350v1 — Aeromonas caviae gyrB (2412bp); 100/100 panel at 96%, other Aeromonas max 94.7% |
+| `rpob-aver` | primary | GCF_026016025.1:ASM2601602v1 — Aeromonas veronii rpoB (4305bp); 48/99 panel at 98%, other Aeromonas max 95.6% (jandaei 97.3%) |
+| `gyrb-adha` | primary | GCF_057395915.1:ASM5739591v1 — Aeromonas dhakensis gyrB (2412bp); 95/100 panel at 97%, A. hydrophila max 95.8% |
+| `gyrb-ajan` | primary | GCF_016127195.1:ASM1612719v1 — Aeromonas jandaei gyrB (2412bp); 48/96 panel at 98%, A. veronii max 95.9% |
+| `gyrb-asch` | primary | GCF_001447335.1:ASM144733v1 — Aeromonas schubertii gyrB (2412bp); 16/16 panel at 90%, other Aeromonas max 88.9% |
+| `gyrb-asal` | primary | GCF_028358575.1:ASM2835857v1 — Aeromonas salmonicida gyrB (2415bp); 95/95 panel at 93%, other Aeromonas max 92.7% |
+
+## Detectable pathogens and marker genes
+
+### default database (48 rules)
+
+| Species | Rule genes | min hits | min identity | Constraints |
 |---|---|---|---|---|
 | *Salmonella bongori* | `inva`, `asst`, `zadh` | 2 | 90% | require `inva`; priority over *Salmonella*, *Salmonella enterica* |
 | *Salmonella enterica* | `inva`, `ssav`, `ssec` | 2 | 90% | require `inva`; exclude `asst`, `zadh`; priority over *Salmonella* |
@@ -283,11 +382,59 @@
 | *Citrobacter* | `gyrb-cf`, `leus-citrobacter`, `cdsa-citrobacter` | 1 | 91% | — |
 | *Chlamydia pneumoniae* | `ompa-cp`, `ompa-cpn2` | 1 | 94% | — |
 
-## 自定义
+Rules without an explicit coverage value use the global 60% floor. Rule-level
+overrides in `default` are 50% for *Shigella dysenteriae*/*S. boydii* and
+*Campylobacter jejuni*/*C. coli*, and 55% for *Chlamydia pneumoniae*.
 
-编辑 `data/db/D1_marker/marker_rules.yaml`（字段说明见
-[标记规则](../reference/marker-rules.zh.md)）；修改 `markers.fasta` 后需重建 BLAST 库：
+### cpin database (34 rules)
+
+| Pathogen / group | Rule genes | Min hits | Min identity | Min coverage | Constraints |
+|---|---|---|---|---|---|
+| *Brucella* | `bp26`, `omp25` | 2 | 93% | — | — |
+| *Borrelia burgdorferi* | `flab`, `ospa` | 2 | 93% | — | — |
+| *Yersinia pseudotuberculosis* | `inv-yptb`, `virf` | 2 | 94% | — | exclude `pla` |
+| *Bartonella* | `glta-bartonella`, `rpob-bh` | 2 | 85% | — | — |
+| *Rickettsiaceae* | `glta-rickettsia`, `ompb`, `16s-rickettsiaceae` | 1 | 90% | 55% | — |
+| *Anaplasmataceae* | `groel-anaplasma`, `16s-anaplasmataceae` | 1 | 85% | — | — |
+| *Chlamydia psittaci* | `ompa-cps`, `ompa-cps2` | 1 | 94% | 55% | — |
+| *Escherichia albertii* | `gyrb-eal` | 1 | 92% | — | — |
+| *Plesiomonas shigelloides* | `huga` | 1 | 92% | — | — |
+| *Vibrio fluvialis* | `rpob-vf`, `gyrb-vf` | 2 | 92% | — | — |
+| *Francisella tularensis* | `tul4`, `fopa` | 2 | 93% | — | — |
+| *Burkholderia mallei* | `bima-bm` | 1 | 98% | — | priority over *Burkholderia pseudomallei* |
+| *Burkholderia gladioli* | `rpob-bg`, `gyrb-bg` | 2 | 92% | — | — |
+| *Nocardia* | `hsp65`, `gyrb-no` | 1 | 91% | 55% | — |
+| *Cryptococcus* | `its-cryptococcus` | 1 | 88% | 50% | — |
+| *Aspergillus* | `its-aspergillus`, `bena-aspergillus` | 1 | 92% | 50% | — |
+| *Pneumocystis* | `its-pneumocystis`, `mtlsu-pneumocystis` | 1 | 92% | 50% | — |
+| *Coccidioides* | `its-coccidioides` | 1 | 92% | 50% | — |
+| *Histoplasma* | `its-histoplasma` | 1 | 92% | 50% | — |
+| *Blastomyces* | `its-blastomyces` | 1 | 92% | 50% | — |
+| *Paracoccidioides* | `its-paracoccidioides` | 1 | 92% | 50% | — |
+| *Talaromyces marneffei* | `its-talaromyces` | 1 | 92% | 50% | — |
+| *Rhinocladiella* | `its-rhinocladiella` | 1 | 92% | 50% | — |
+| *Cladophialophora* | `its-cladophialophora` | 1 | 92% | 50% | — |
+| *Fusarium* | `its-fusarium`, `tef1-fusarium` | 1 | 92% | 50% | — |
+| *Sporothrix* | `its-sporothrix` | 1 | 92% | 50% | — |
+| *Candida* | `its-candida` | 1 | 85% | 50% | — |
+| *Aeromonas hydrophila* | `gyrb-ahyd`, `ahh1` | 1 | 97% | — | require `gyrb-ahyd` |
+| *Aeromonas caviae* | `gyrb-acav` | 1 | 96% | — | — |
+| *Aeromonas veronii* | `rpob-aver` | 1 | 98% | — | — |
+| *Aeromonas dhakensis* | `gyrb-adha` | 1 | 97% | — | — |
+| *Aeromonas jandaei* | `gyrb-ajan` | 1 | 97% | — | — |
+| *Aeromonas schubertii* | `gyrb-asch` | 1 | 90% | — | — |
+| *Aeromonas salmonicida* | `gyrb-asal` | 1 | 93% | — | — |
+
+## Customizing
+
+Edit `data/db/D1_marker/default/marker_rules.yaml` or
+`data/db/D1_marker/cpin/marker_rules.yaml` (fields documented in
+[Marker Rules](../reference/marker-rules.md)). Rebuild the BLAST database for
+whichever database's `markers.fasta` changed:
 
 ```bash
-makeblastdb -in data/db/D1_marker/markers.fasta -dbtype nucl -out data/db/D1_marker/markers_blastdb
+makeblastdb -in data/db/D1_marker/default/markers.fasta -dbtype nucl \
+  -out data/db/D1_marker/default/markers_blastdb
+makeblastdb -in data/db/D1_marker/cpin/markers.fasta -dbtype nucl \
+  -out data/db/D1_marker/cpin/markers_blastdb
 ```
