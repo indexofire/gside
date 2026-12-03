@@ -503,3 +503,114 @@ def test_log_screen_shadow_warns_on_diff(caplog):
     with caplog.at_level("WARNING"):
         bridge.log_screen_shadow([{"gene": "inva"}], [{"gene": "hilA"}])
     assert "read screening differs" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Short-read aligners (bwa-mem2 / bowtie2) through gseek's SAM backends
+# ---------------------------------------------------------------------------
+
+
+def _sam_record(**overrides):
+    """A gseek SAM record: no ``matches`` (CIGAR uses M), identity derived from NM."""
+    values = {
+        "query_id": "r1",
+        "target_id": "gside|db=test|gene=inva|acc=t|func=primary",
+        "identity": 100.0 * 147 / 150,  # NM=3 over 150 alignment columns
+        "aligned_length": 150,
+        "query_length": 150,
+        "target_length": 300,
+        "query_start": 0,
+        "query_end": 150,
+        "target_start": 0,
+        "target_end": 150,
+        "mapq": 60,
+        "matches": None,
+        "is_primary": True,
+        "is_supplementary": False,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_aggregate_screen_derives_identity_from_nm_when_matches_absent():
+    (hit,) = bridge.aggregate_screen([_sam_record()], nm_identity=True)
+    assert hit["identity"] == pytest.approx(98.0)  # 147 / 150
+
+
+def test_aggregate_screen_without_nm_identity_keeps_paf_contract():
+    # minimap2 path: a record lacking nmatch adds breadth but no identity weight.
+    (hit,) = bridge.aggregate_screen([_sam_record()])
+    assert hit["identity"] == 0.0
+    assert hit["coverage"] == pytest.approx(50.0)
+
+
+def test_aggregate_screen_paf_and_sam_agree_for_the_same_alignment():
+    paf = _record(target_start=0, target_end=150, aligned_length=150, matches=147)
+    (sam_hit,) = bridge.aggregate_screen([_sam_record()], nm_identity=True)
+    (paf_hit,) = bridge.aggregate_screen([paf])
+    assert sam_hit["identity"] == pytest.approx(paf_hit["identity"])
+    assert sam_hit["coverage"] == pytest.approx(paf_hit["coverage"])
+
+
+def test_aggregate_screen_primary_only_drops_supplementary_and_secondary():
+    records = [
+        _sam_record(query_id="a"),
+        _sam_record(query_id="a", target_start=200, target_end=300, is_supplementary=True),
+        _sam_record(query_id="b", is_primary=False),
+    ]
+    (hit,) = bridge.aggregate_screen(records, primary_only=True)
+    assert hit["reads"] == 1
+    assert hit["coverage"] == pytest.approx(50.0)
+    # Without the flag every record counts: the minimap2 path is unchanged.
+    (hit,) = bridge.aggregate_screen(records)
+    assert hit["reads"] == 2
+
+
+def test_aggregate_screen_primary_only_counts_mates_not_names():
+    # SAM strips the /1 /2 suffix: both mates of a pair share one QNAME.
+    pair = [
+        _sam_record(query_id="p0", target_start=0, target_end=150),
+        _sam_record(query_id="p0", target_start=150, target_end=300),
+    ]
+    (hit,) = bridge.aggregate_screen(pair, primary_only=True)
+    assert hit["reads"] == 2
+    # minimap2 keeps the suffix in QNAME, so distinct names already mean reads.
+    (hit,) = bridge.aggregate_screen(
+        [
+            _record(query_id="p0/1", matches=150, target_start=0, target_end=150),
+            _record(query_id="p0/2", matches=150, target_start=150, target_end=300),
+        ]
+    )
+    assert hit["reads"] == 2
+
+
+@pytest.mark.parametrize("backend", ["bwa-mem2", "bowtie2"])
+def test_screen_reads_gseek_short_read_backends(monkeypatch, backend):
+    records = [
+        _sam_record(),
+        _sam_record(query_id="a", target_start=200, target_end=300, is_supplementary=True),
+    ]
+    fake = _FakeGseek(records)
+    monkeypatch.setattr(bridge, "_require_gseek", lambda: fake)
+    monkeypatch.setattr(bridge, "_resolver", lambda: "resolver")
+
+    hits = bridge.screen_reads_gseek(
+        ["r1.fq", "r2.fq"], "markers.fasta", threads=4, preset="sr", backend=backend
+    )
+    call = fake.calls[0]
+    assert call["backend"] == backend
+    assert call["paired"] is True
+    assert call["query_kind"] == "fastq"
+    assert call["target"] == Path("markers.fasta")
+    assert "params" not in call  # planner defaults: primary alignments only
+    assert call["index"] == "auto"
+    assert call["record_manifest"] is False
+    (hit,) = hits
+    assert hit["reads"] == 1
+    assert hit["coverage"] == pytest.approx(50.0)
+    assert hit["identity"] == pytest.approx(98.0)
+
+
+def test_screen_reads_gseek_rejects_unknown_backend(monkeypatch):
+    with pytest.raises(RuntimeError, match="unknown read aligner"):
+        bridge.screen_reads_gseek("r.fq", "markers.fasta", backend="bwa")

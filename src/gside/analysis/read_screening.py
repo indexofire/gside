@@ -10,18 +10,30 @@ per-gene identity/breadth as it would from an assembly.
 Preset: short reads (mean < 300 bp, averaged over mates) use ``-x sr``; longer reads use
 ``-x map-ont``. ``--secondary=no`` keeps only the primary alignment of each
 read; identity/breadth thresholds live in the rule engine, not here.
+
+Aligner: minimap2 by default. ``GSIDE_READ_ALIGNER`` (or the ``aligner``
+argument) selects ``bwa-mem2`` or ``bowtie2`` instead — short-read aligners
+run through gseek, which builds and caches the marker index and yields the
+same per-gene aggregates. gside has no legacy recipe for those two, so they
+need ``GSIDE_ENGINE=gseek`` (the default) or ``shadow``.
 """
 
 from __future__ import annotations
 
 import gzip
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
 from gside.config import which
 from gside.engine._env import require_bin, run_checked
-from gside.engine.gseek_bridge import engine, log_screen_shadow, screen_reads_gseek
+from gside.engine.gseek_bridge import (
+    SCREEN_ALIGNERS,
+    engine,
+    log_screen_shadow,
+    screen_reads_gseek,
+)
 
 _FASTQ_SUFFIXES = (".fq", ".fastq")
 _SHORT_READ_CUTOFF = 300  # bp: below -> sr preset, at/above -> map-ont
@@ -181,26 +193,56 @@ def _screen_reads_legacy(
     return _aggregate(rows, min_mapq=min_mapq)
 
 
+_READ_ALIGNER_ENV = "GSIDE_READ_ALIGNER"
+
+
+def read_aligner() -> str:
+    """The configured read aligner: ``GSIDE_READ_ALIGNER``, minimap2 by default."""
+    raw = os.environ.get(_READ_ALIGNER_ENV, "minimap2").strip().lower() or "minimap2"
+    return _checked_aligner(raw, f"unknown {_READ_ALIGNER_ENV}")
+
+
+def _checked_aligner(name: str, error: str) -> str:
+    if name not in SCREEN_ALIGNERS:
+        raise RuntimeError(f"{error}={name!r}; expected one of {list(SCREEN_ALIGNERS)}")
+    return name
+
+
 def screen_reads(
     reads: str | Path | Sequence[str | Path],
     markers_fasta: str | Path,
     threads: int = 4,
     min_mapq: int = 20,
+    aligner: str | None = None,
 ) -> list[dict[str, Any]]:
     """Map one FASTQ file (or both mates) to the marker FASTA.
 
-    Paired mates are processed in one minimap2 invocation, so per-gene
+    Paired mates are processed in one aligner invocation, so per-gene
     breadth is the union of intervals from both files.  ``-c`` is required:
     without base-level alignment minimap2's PAF columns 10/11 are approximate,
     and they must not be treated as exact matches/alignment length.
 
-    ``GSIDE_ENGINE`` switches between gseek's minimap2 adapter (default),
-    the legacy subprocess path, and a shadow comparison.
+    ``aligner`` overrides ``GSIDE_READ_ALIGNER``.  With minimap2,
+    ``GSIDE_ENGINE`` switches between gseek's minimap2 adapter (default), the
+    legacy subprocess path, and a shadow comparison.  ``bwa-mem2`` and
+    ``bowtie2`` only exist as gseek backends: they run under ``gseek`` and
+    ``shadow`` and are refused under ``legacy``.
     """
+    chosen = _checked_aligner(aligner, "unknown read aligner") if aligner else read_aligner()
     files = [reads] if isinstance(reads, (str, Path)) else list(reads)
     lengths = [mean_read_length(f) for f in files] or [0.0]
     mean = sum(lengths) / len(lengths)
     preset = "sr" if mean < _SHORT_READ_CUTOFF else "map-ont"
+
+    if chosen != "minimap2":
+        if engine().mode.value == "legacy":
+            raise RuntimeError(
+                f"{_READ_ALIGNER_ENV}={chosen} requires GSIDE_ENGINE=gseek: gside has no "
+                "legacy recipe for that aligner (expected one of minimap2 under legacy)"
+            )
+        return screen_reads_gseek(
+            files, markers_fasta, threads=threads, preset=preset, min_mapq=min_mapq, backend=chosen
+        )
 
     def legacy() -> list[dict[str, Any]]:
         return _screen_reads_legacy(files, markers_fasta, threads, preset, min_mapq=min_mapq)
@@ -218,4 +260,4 @@ def screen_reads(
     )
 
 
-__all__ = ["is_fastq", "mean_read_length", "screen_reads"]
+__all__ = ["is_fastq", "mean_read_length", "read_aligner", "screen_reads"]

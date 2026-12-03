@@ -263,6 +263,7 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 | `GSIDE_DB_DIR` | 全部 | 数据库根目录（默认 `<data>/db`） |
 | `GSIDE_PIXI_BIN` | 全部 | 额外 `bin/`（`blastn`/`minimap2`/`skani`/`mash`…） |
 | `GSIDE_ENGINE` | `scan` | marker/mash/sourmash/ani 路径引擎：`gseek`（默认），调试时可用 `legacy`/`shadow`；`shadow` 返回 legacy 结果 |
+| `GSIDE_READ_ALIGNER` | `scan`（reads 模式） | 标记基因筛选的读段比对器：`minimap2`（默认）、`bwa-mem2` 或 `bowtie2`；后两者只经 gseek 运行（需 `GSIDE_ENGINE=gseek`/`shadow`） |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | 覆盖 sourmash 签名摘要 |
 | `CHECKM2DB` | `validate` | CheckM2 的 `uniref100.KO.1.dmnd` 路径 |
 | `GTDBTK_DATA_PATH` / `GTDBDB` | `validate`、`scan -m gtdbtk` | GTDB-Tk 数据库目录 |

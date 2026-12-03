@@ -255,3 +255,100 @@ class TestMalformedInputs:
         inner = dict(row, tstart=10, tend=50, nmatch=40, alen=40)
         hits = rs._aggregate([row, inner])
         assert hits[0]["coverage"] == pytest.approx(100.0)
+
+
+class TestReadAligner:
+    def test_default_is_minimap2(self, monkeypatch):
+        monkeypatch.delenv("GSIDE_READ_ALIGNER", raising=False)
+        assert rs.read_aligner() == "minimap2"
+
+    @pytest.mark.parametrize("raw", ["bwa-mem2", "BOWTIE2", " bowtie2 "])
+    def test_env_selects_aligner(self, monkeypatch, raw):
+        monkeypatch.setenv("GSIDE_READ_ALIGNER", raw)
+        assert rs.read_aligner() == raw.strip().lower()
+
+    def test_unknown_is_actionable(self, monkeypatch):
+        monkeypatch.setenv("GSIDE_READ_ALIGNER", "bwa-mem")
+        with pytest.raises(RuntimeError, match="unknown GSIDE_READ_ALIGNER"):
+            rs.read_aligner()
+
+
+def _hit(gene="inva"):
+    return {
+        "gene": gene,
+        "identity": 100.0,
+        "coverage": 100.0,
+        "mean_depth": 1.0,
+        "reads": 1,
+        "aligned_bases": 150,
+        "mapq_mean": 60.0,
+        "ref_len": 150,
+        "seqid": "gside|db=t|gene=inva|acc=x",
+    }
+
+
+class TestScreenReadsAlignerDispatch:
+    def _reads(self, tmp_path):
+        fq = tmp_path / "reads.fq"
+        fq.write_text("@r1\n" + "ACGT" * 37 + "AC\n+\n" + "I" * 150 + "\n")
+        return fq
+
+    def test_short_read_aligner_needs_gseek_engine(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("GSIDE_ENGINE", "legacy")
+        monkeypatch.setenv("GSIDE_READ_ALIGNER", "bwa-mem2")
+        with pytest.raises(RuntimeError, match="requires GSIDE_ENGINE=gseek"):
+            rs.screen_reads(self._reads(tmp_path), tmp_path / "markers.fasta")
+
+    def test_unknown_aligner_argument_is_actionable(self, tmp_path):
+        with pytest.raises(RuntimeError, match="unknown read aligner"):
+            rs.screen_reads(self._reads(tmp_path), tmp_path / "markers.fasta", aligner="bwa")
+
+    @pytest.mark.parametrize("mode", ["gseek", "shadow"])
+    def test_short_read_aligner_runs_gseek_only(self, monkeypatch, tmp_path, mode):
+        monkeypatch.setenv("GSIDE_ENGINE", mode)
+        monkeypatch.setenv("GSIDE_READ_ALIGNER", "bowtie2")
+        calls = []
+
+        def fake_gseek(files, markers_fasta, **kwargs):
+            calls.append(kwargs)
+            return [_hit()]
+
+        def legacy_boom(*args, **kwargs):
+            raise AssertionError("legacy minimap2 ran for a gseek-only aligner")
+
+        monkeypatch.setattr(rs, "screen_reads_gseek", fake_gseek)
+        monkeypatch.setattr(rs, "_screen_reads_legacy", legacy_boom)
+
+        hits = rs.screen_reads(self._reads(tmp_path), tmp_path / "markers.fasta", min_mapq=30)
+        assert hits[0]["gene"] == "inva"
+        # Read length 150 < 300 selects the short-read preset; the SAM backends
+        # receive it too but plan their own defaults.
+        assert calls[0]["backend"] == "bowtie2"
+        assert calls[0]["preset"] == "sr"
+        assert calls[0]["min_mapq"] == 30
+
+    def test_explicit_aligner_wins_over_env(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("GSIDE_ENGINE", "gseek")
+        monkeypatch.setenv("GSIDE_READ_ALIGNER", "bowtie2")
+        calls = []
+        monkeypatch.setattr(
+            rs, "screen_reads_gseek", lambda *a, backend, **k: calls.append(backend) or [_hit()]
+        )
+        rs.screen_reads(self._reads(tmp_path), tmp_path / "markers.fasta", aligner="bwa-mem2")
+        assert calls == ["bwa-mem2"]
+
+    def test_minimap2_default_keeps_the_engine_switch(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("GSIDE_READ_ALIGNER", raising=False)
+        monkeypatch.setenv("GSIDE_ENGINE", "legacy")
+        seen = {}
+        monkeypatch.setattr(
+            rs,
+            "_screen_reads_legacy",
+            lambda files, markers, threads, preset, min_mapq=20: (
+                seen.__setitem__("preset", preset),
+                [_hit()],
+            )[1],
+        )
+        hits = rs.screen_reads(self._reads(tmp_path), tmp_path / "markers.fasta")
+        assert hits[0]["gene"] == "inva"
+        assert seen["preset"] == "sr"

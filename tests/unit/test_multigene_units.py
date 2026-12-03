@@ -1247,3 +1247,44 @@ class TestCpinRuleDesign:
         for genes_list in controls.values():
             for gene in genes_list:
                 assert gene in genes, f"control {gene} missing from cpin fasta"
+
+
+class TestReadAlignerPassthrough:
+    def _rules(self, monkeypatch):
+        monkeypatch.setattr(
+            mg,
+            "_load_rules",
+            lambda: [{"species": "Salmonella", "genes": ["inva"], "min_hits": 1}],
+        )
+
+    def test_aligner_reaches_screen_reads(self, monkeypatch, tmp_path):
+        seen = {}
+
+        def fake_screen(reads, markers, threads=4, min_mapq=20, aligner=None):
+            seen["aligner"] = aligner
+            return [{"gene": "inva", "identity": 99.0, "coverage": 100.0}]
+
+        self._rules(monkeypatch)
+        monkeypatch.setattr(mg, "screen_reads", fake_screen)
+        fq = tmp_path / "reads.fq"
+        fq.write_text("@r1\nACGT\n+\nIIII\n")
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        assert identify_multigene(str(fq), aligner="bwa-mem2").to_dict()["species"] == "Salmonella"
+        assert seen["aligner"] == "bwa-mem2"
+
+    def test_default_leaves_the_choice_to_screen_reads(self, monkeypatch, tmp_path):
+        seen = {}
+
+        def fake_screen(reads, markers, threads=4, min_mapq=20, aligner=None):
+            seen["aligner"] = aligner
+            return [{"gene": "inva", "identity": 99.0, "coverage": 100.0}]
+
+        self._rules(monkeypatch)
+        monkeypatch.setattr(mg, "screen_reads", fake_screen)
+        fq = tmp_path / "reads.fq"
+        fq.write_text("@r1\nACGT\n+\nIIII\n")
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        identify_multigene(str(fq)).to_dict()
+        assert seen["aligner"] is None

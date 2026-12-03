@@ -151,3 +151,21 @@ GSIDE_ENGINE=shadow   # debug: run both, compare, return legacy
 ```
 
 Scope and validation details are in [gseek migration](../development/gseek-migration.md).
+
+## Read aligner
+
+Reads mode (`identify_multigene` on FASTQ) screens reads against the marker
+FASTA with one aligner:
+
+```bash
+GSIDE_READ_ALIGNER=minimap2   # default: -x sr / -x map-ont, legacy recipe + gseek
+GSIDE_READ_ALIGNER=bwa-mem2   # short-read aligner, gseek backend only
+GSIDE_READ_ALIGNER=bowtie2    # short-read aligner, gseek backend only
+```
+
+`identify_multigene(..., aligner="bwa-mem2")` overrides the variable per call.
+`bwa-mem2` and `bowtie2` exist only as gseek backends: gseek builds the marker
+index once and reuses it from its content-addressed cache (`GSEEK_CACHE_DIR`),
+and they refuse to run under `GSIDE_ENGINE=legacy`. Every aligner feeds the
+same per-gene aggregates (breadth, identity, depth, read count) to the rule
+engine, so thresholds mean the same thing whichever one you pick.

@@ -23,7 +23,7 @@ minimap2 = ">=2.31,<3"
 
 [pypi-dependencies]
 gside = { path = ".", editable = true }
-gseek = ">=0.10.4"
+gseek = ">=0.10.6"
 
 [feature.dev.dependencies]
 pyright = ">=1.1"

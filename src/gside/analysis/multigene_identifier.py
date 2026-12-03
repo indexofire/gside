@@ -523,12 +523,16 @@ def identify_multigene(
     min_depth: float | None = None,
     min_relative_depth: float | None = None,
     min_mapq: int | None = None,
+    aligner: str | None = None,
 ) -> MultiGeneResult:
     """Identify from an assembly or one/more FASTQ files (mates combined).
 
     Pass ``marker_db`` to use a custom marker database directory, or set
     ``GSIDE_MARKER_DB``. Without either, the bundled ``D1_marker`` database is
     used.
+
+    ``aligner`` (reads mode only) overrides ``GSIDE_READ_ALIGNER`` for the
+    marker screening: ``minimap2`` (default), ``bwa-mem2`` or ``bowtie2``.
 
     Reads mode applies a gspec-style abundance gate: a marker must have
     ``mean_depth >= min_depth`` and be at least ``min_relative_depth`` of a
@@ -571,15 +575,18 @@ def identify_multigene(
         min_mapq = int(read_defaults.get("min_mapq", _MIN_MAPQ))
 
     raw_hits: list[dict[str, Any]] = []
+    screen_kwargs: dict[str, Any] = {"min_mapq": min_mapq}
+    if aligner is not None:
+        screen_kwargs["aligner"] = aligner
     if multi:
         for entry in dbs:
             if reads_mode:
-                raw_hits.extend(screen_reads(reads, entry.fasta, threads, min_mapq=min_mapq))
+                raw_hits.extend(screen_reads(reads, entry.fasta, threads, **screen_kwargs))
             else:
                 raw_hits.extend(_blast_contigs(files[0], threads, entry))
     elif reads_mode:
         markers_fasta = db.fasta if db is not None else _MARKERS_FASTA
-        raw_hits = screen_reads(reads, markers_fasta, threads, min_mapq=min_mapq)
+        raw_hits = screen_reads(reads, markers_fasta, threads, **screen_kwargs)
     elif db is not None:
         raw_hits = _blast_contigs(files[0], threads, db)
     else:

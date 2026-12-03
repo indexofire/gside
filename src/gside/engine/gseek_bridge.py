@@ -33,7 +33,12 @@ logger = logging.getLogger(__name__)
 
 _VALID_MODES = frozenset({"legacy", "gseek", "shadow"})
 
+#: Read aligners for marker screening. minimap2 has a gside legacy recipe;
+#: the other two are gseek-only backends (SAM, index built by gseek).
+SCREEN_ALIGNERS: tuple[str, ...] = ("minimap2", "bwa-mem2", "bowtie2")
+
 __all__ = [
+    "SCREEN_ALIGNERS",
     "aggregate_screen",
     "blast_hits",
     "engine",
@@ -239,13 +244,30 @@ def _union_length(spans: Iterable[tuple[int, int]]) -> int:
     return covered
 
 
-def aggregate_screen(records: Iterable[Any], min_mapq: int = 0) -> list[dict[str, Any]]:
-    """Aggregate gseek minimap2 records exactly like gside's PAF reducer.
+def aggregate_screen(
+    records: Iterable[Any],
+    min_mapq: int = 0,
+    *,
+    primary_only: bool = False,
+    nm_identity: bool = False,
+) -> list[dict[str, Any]]:
+    """Aggregate gseek alignment records exactly like gside's PAF reducer.
 
     Breadth is the union of target intervals over gene length; identity is the
-    alignment-length-weighted mean of ``nmatch / alen`` (gside PAF semantics),
-    not gseek's NM-first identity.  ``mean_depth`` is the summed target
-    interval length over gene length (gspec's reads-mode depth).
+    alignment-length-weighted mean of ``nmatch / alen`` (gside PAF semantics).
+    A record without ``nmatch`` adds breadth but no identity weight.
+    ``mean_depth`` is the summed target interval length over gene length
+    (gspec's reads-mode depth).
+
+    Both flags are for SAM backends (bwa-mem2, bowtie2), off for minimap2:
+    ``nm_identity`` weights records without ``nmatch`` by gseek's NM-derived
+    identity — ``(alen - NM) / alen`` is the same matching-columns-over-all-
+    columns ratio — and ``primary_only`` drops supplementary and secondary
+    records, which gside's minimap2 recipe already removes (``--secondary=no``
+    plus its ``tp:A:S`` filter) but SAM aligners report as separate rows.
+    Under ``primary_only`` ``reads`` counts records instead of read names:
+    SAM aligners strip the ``/1`` ``/2`` mate suffix, so both mates of a pair
+    share one QNAME and each primary record is exactly one read.
     """
     spans: dict[str, list[tuple[int, int]]] = {}
     lengths: dict[str, int] = {}
@@ -261,14 +283,23 @@ def aggregate_screen(records: Iterable[Any], min_mapq: int = 0) -> list[dict[str
             continue
         if record.target_start is None or record.target_end is None:
             continue
+        if primary_only and (
+            getattr(record, "is_supplementary", False) or not getattr(record, "is_primary", True)
+        ):
+            continue
         target = str(record.target_id)
         spans.setdefault(target, []).append((int(record.target_start), int(record.target_end)))
         lengths[target] = int(record.target_length or 0)
         qnames.setdefault(target, set()).add(str(record.query_id))
         mapqs.setdefault(target, []).append(int(getattr(record, "mapq", 0) or 0))
-        if record.matches is None:
+        if record.matches is not None:
+            identity = 100.0 * int(record.matches) / aligned
+        elif nm_identity:
+            identity = record.identity
+            if identity is None:
+                continue
+        else:
             continue
-        identity = 100.0 * int(record.matches) / aligned
         weights.setdefault(target, []).append((identity, aligned))
 
     hits: list[dict[str, Any]] = []
@@ -292,7 +323,7 @@ def aggregate_screen(records: Iterable[Any], min_mapq: int = 0) -> list[dict[str
                 "identity": round(identity, 2),
                 "coverage": round(coverage, 1),
                 "mean_depth": round(mean_depth, 2),
-                "reads": len(qnames[target]),
+                "reads": len(target_mapqs) if primary_only else len(qnames[target]),
                 "aligned_bases": aligned_bases,
                 "mapq_mean": round(sum(target_mapqs) / len(target_mapqs), 1),
                 "ref_len": target_length,
@@ -309,10 +340,38 @@ def screen_reads_gseek(
     threads: int = 4,
     preset: str = "sr",
     min_mapq: int = 20,
+    backend: str = "minimap2",
 ) -> list[dict[str, Any]]:
-    """Map FASTQ reads with gseek's minimap2 adapter and aggregate."""
+    """Map FASTQ reads with a gseek read aligner and aggregate per gene.
+
+    ``backend`` is one of :data:`SCREEN_ALIGNERS`.  ``minimap2`` follows gside's
+    recipe (``preset`` is its ``-x``); ``bwa-mem2`` and ``bowtie2`` are
+    short-read aligners gseek runs through its SAM backends — the marker index
+    is built once and reused from gseek's content-addressed cache, and only
+    primary alignments are counted.
+    """
+    if backend not in SCREEN_ALIGNERS:
+        raise RuntimeError(
+            f"unknown read aligner {backend!r}; expected one of {list(SCREEN_ALIGNERS)}"
+        )
     gseek = _require_gseek()
     files = [Path(reads)] if isinstance(reads, (str, Path)) else [Path(p) for p in reads]
+    if backend != "minimap2":
+        # No params: both planners emit primary alignments only by default.
+        result = gseek.align(
+            backend=backend,
+            query=tuple(files),
+            target=Path(markers_fasta),
+            query_kind="fastq",
+            paired=len(files) > 1,
+            threads=threads,
+            resolver=_resolver(),
+            index="auto",
+            record_manifest=False,
+        )
+        return aggregate_screen(
+            result.records, min_mapq=min_mapq, primary_only=True, nm_identity=True
+        )
     result = gseek.align(
         backend="minimap2",
         query=tuple(files),

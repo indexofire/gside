@@ -12,7 +12,7 @@ authors = [{ name = "indexofire", email = "indexofire@gmail.com" }]
 license = "MIT"
 dependencies = [
     "click>=8.0",
-    "gseek>=0.10.4",
+    "gseek>=0.10.6",  # bwa-mem2 / bowtie2 read aligners first shipped in 0.10.6
     "pydantic>=2",
     "pyyaml>=6.0",
     "rich>=13",

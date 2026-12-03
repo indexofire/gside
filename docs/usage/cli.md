@@ -283,6 +283,7 @@ New scripts should use `scan`.
 | `GSIDE_DB_DIR` | all | Database root (default `<data>/db`) |
 | `GSIDE_PIXI_BIN` | all | Extra `bin/` for `blastn`/`minimap2`/`skani`/`mash`/… |
 | `GSIDE_ENGINE` | `scan` | `gseek` (default), or `legacy`/`shadow` for debugging marker/mash/sourmash/ani paths; `shadow` returns the legacy result |
+| `GSIDE_READ_ALIGNER` | `scan` (reads mode) | Read aligner for marker screening: `minimap2` (default), `bwa-mem2` or `bowtie2`; the last two run through gseek only (need `GSIDE_ENGINE=gseek`/`shadow`) |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | Override the pinned sourmash signature digest |
 | `CHECKM2DB` | `validate` | Path to CheckM2's `uniref100.KO.1.dmnd` |
 | `GTDBTK_DATA_PATH` / `GTDBDB` | `validate`, `scan -m gtdbtk` | GTDB-Tk database directory |
