@@ -27,7 +27,7 @@
 
 ### Changed
 
-- gseek 下限提升到 `>=0.10.6`（bwa-mem2 / bowtie2 后端自该版本起提供）。
+- gseek 下限提升到 `>=0.10.8`（原为 0.10.6；bwa-mem2 / bowtie2 后端仍由 gseek 提供）。
 
 ### Changed
 

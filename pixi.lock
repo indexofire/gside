@@ -174,7 +174,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b3/81/4da04ced5a082363ecfa159c010d200ecbd959ae410c10c0264a38cac0f5/markdown_it_py-4.2.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/f3/83/f0cdf34f62087b2540314050419a814046cd013733a523365e9cc8f87871/gseek-0.10.6-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fb/24/6527fbf90c041730fdf10fe5af45c8df427314953a5e467036049a280876/gseek-0.10.8-py3-none-any.whl
   dev:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
@@ -376,8 +376,8 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/e4/03/17234145f302a645a123e8c3bb2411ecf4669fbc350de3b0d803230a1729/ruff-0.16.10-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/ec/1e/32971905a7ab47f8b66866ed949fa48b104ba1c4a6fa57794c4f2c4b2cb8/markdown-3.11-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/f3/83/f0cdf34f62087b2540314050419a814046cd013733a523365e9cc8f87871/gseek-0.10.6-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f7/ec/67fbef5d497f86283db54c22eec6f6140243aae73265799baaaa19cd17fb/ghp_import-2.1.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/fb/24/6527fbf90c041730fdf10fe5af45c8df427314953a5e467036049a280876/gseek-0.10.8-py3-none-any.whl
 packages:
 - conda: https://conda.anaconda.org/bioconda/linux-64/blast-2.17.0-hb02a186_1.conda
   sha256: d506d022ca8ab1346dc816cbcbe3e798d7f104714e14dea1d750db9dec47c205
@@ -2391,7 +2391,7 @@ packages:
   name: gside
   requires_dist:
   - click>=8.0
-  - gseek>=0.10.6
+  - gseek>=0.10.8
   - pydantic>=2
   - pyyaml>=6.0
   - rich>=13
@@ -2793,10 +2793,20 @@ packages:
   - typing-extensions>=4 ; extra == 'optional'
   - google-re2>=1.1 ; extra == 're2'
   requires_python: '>=3.9'
-- pypi: https://files.pythonhosted.org/packages/f3/83/f0cdf34f62087b2540314050419a814046cd013733a523365e9cc8f87871/gseek-0.10.6-py3-none-any.whl
+- pypi: https://files.pythonhosted.org/packages/f7/ec/67fbef5d497f86283db54c22eec6f6140243aae73265799baaaa19cd17fb/ghp_import-2.1.0-py3-none-any.whl
+  name: ghp-import
+  version: 2.1.0
+  sha256: 8337dd7b50877f163d4c0289bc1f1c7f127550241988d568c1db512c4324a619
+  requires_dist:
+  - python-dateutil>=2.8.1
+  - twine ; extra == 'dev'
+  - markdown ; extra == 'dev'
+  - flake8 ; extra == 'dev'
+  - wheel ; extra == 'dev'
+- pypi: https://files.pythonhosted.org/packages/fb/24/6527fbf90c041730fdf10fe5af45c8df427314953a5e467036049a280876/gseek-0.10.8-py3-none-any.whl
   name: gseek
-  version: 0.10.6
-  sha256: fcb246605ddd32816b4bfe13d89732cc4a2d006af5ee30e5b2ac5af518dd4806
+  version: 0.10.8
+  sha256: 821d1d900f7a7f6917190a14f4f06e85ed2861b4ad1be2d516cd19003d6d3744
   requires_dist:
   - hypothesis>=6.100 ; extra == 'dev'
   - mkdocs-material>=9.5 ; extra == 'dev'
@@ -2811,13 +2821,3 @@ packages:
   - mkdocs-static-i18n>=1.2 ; extra == 'docs'
   - mkdocs>=1.6 ; extra == 'docs'
   requires_python: '>=3.12'
-- pypi: https://files.pythonhosted.org/packages/f7/ec/67fbef5d497f86283db54c22eec6f6140243aae73265799baaaa19cd17fb/ghp_import-2.1.0-py3-none-any.whl
-  name: ghp-import
-  version: 2.1.0
-  sha256: 8337dd7b50877f163d4c0289bc1f1c7f127550241988d568c1db512c4324a619
-  requires_dist:
-  - python-dateutil>=2.8.1
-  - twine ; extra == 'dev'
-  - markdown ; extra == 'dev'
-  - flake8 ; extra == 'dev'
-  - wheel ; extra == 'dev'

@@ -35,7 +35,7 @@ pixi install -e dev
 PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_parity.py -q
 ```
 
-> 安全加固），已发布 PyPI：`pip install gseek==0.10.4`。开发/测试环境通过
+> 运行时依赖下限为 0.10.8，已发布 PyPI：`pip install gseek==0.10.8`。开发/测试环境通过
 > 包依赖（或 pixi 环境）安装，sibling checkout 仅用于修改 gseek 本身。
 
 ## 已迁移路径

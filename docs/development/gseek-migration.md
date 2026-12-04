@@ -42,8 +42,8 @@ PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_pari
 ```
 
 > The mash/sourmash paths require gseek 0.10.0 (`external_reference`). The runtime
-> dependency floor is 0.10.4 (index-cache security hardening), published on
-> PyPI: `pip install gseek==0.10.4`. Development/test environments install it
+> dependency floor is 0.10.8, published on PyPI:
+> `pip install gseek==0.10.8`. Development/test environments install it
 > through the package dependencies (or the pixi environment); the sibling
 > checkout remains useful for working on gseek itself.
 
