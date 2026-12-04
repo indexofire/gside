@@ -86,7 +86,7 @@ breadth = 所有 primary 比对的参考区间并集 / 基因长度（与 gspec 
 
 ### 原理
 
-skani 对 contigs 与精选参考面板（291 基因组，30 启用物种）做全基因组 ANI 比对。
+skani 对 contigs 与精选参考面板（292 基因组，30 启用物种）做全基因组 ANI 比对。
 
 ### 判定阈值
 

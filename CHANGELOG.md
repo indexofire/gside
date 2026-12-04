@@ -6,6 +6,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **ANI panel rebuilt with skani 0.4.** `skani` is pinned to `0.4.*`, the
+  pre-built panel is published as release `db-v0.2` (SHA256
+  `fa6091bc…`, 292 genomes, `index.db2`/`sketches.db2` layout) and
+  `db setup --tier ani` downloads it; the readiness probe accepts both the
+  0.4 and the older sketch layouts. A local `db setup` build now runs
+  `skani sketch` inside `genomes/` with bare filenames, so reference names
+  in reports stay path-free and match the released asset. Results are
+  unchanged: a 0.3.2 and a 0.4.0 build of the same genomes give identical
+  hit sets and ANI/aligned-fraction values (checked on three queries, both
+  engines). skani 0.3 cannot read a 0.4 database, so the pin moves with the
+  asset.
 ### Added
 
 - 读段模式可选比对器：`GSIDE_READ_ALIGNER=minimap2`（默认）| `bwa-mem2` | `bowtie2`，或按次传 `identify_multigene(..., aligner=...)`。`bwa-mem2`/`bowtie2` 是 gseek（≥0.10.6）的短读段后端：标记基因索引由 gseek 构建一次并从内容寻址缓存复用，仅统计 primary 比对；gside 没有它们的 legacy 配方，因此 `GSIDE_ENGINE=legacy` 下会给出可操作错误。三个比对器输出同一套逐基因聚合（广度、identity、深度、读段数），规则引擎与阈值不变。

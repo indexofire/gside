@@ -75,6 +75,11 @@ class TestStatus:
         _touch(root / "D2_ani" / "default" / "panel.sketch")
         assert _check_ani()
 
+    def test_panel_sketch_skani_04_layout(self, root):
+        """skani 0.4 renamed the database files to sketches.db2 / index.db2."""
+        _touch(root / "D2_ani" / "default" / "panel.sketch" / "sketches.db2")
+        assert _check_ani()
+
     def test_mash_msh(self, root):
         _touch(root / "D3_mash" / "default" / "mash.msh")
         assert _check_mash()
@@ -385,7 +390,7 @@ class TestSourmashRenameErrors:
 class TestPinnedChecksumConstants:
     def test_constants(self):
         assert db.PANEL_SHA256 == (
-            "f9bdbeeaa744a6ed9fafef98e854d309eebc8d060df787345c2d7cdd1e36e595"
+            "fa6091bcf94042710f8136fc2cbbb995ae1f6486b536d65a3f2d9578c78774a8"
         )
         assert db.SOURMASH_SIG_SHA256 == (
             "6f3cc74f0bdcf6f84466ba91f87d6f2bf30081d5814bdf006cafd1e9cbbeada9"
@@ -890,3 +895,29 @@ def test_sketch_rebuild_replaces_existing(monkeypatch, tmp_path):
     assert db._build_skani_sketch("/bin/skani", [tmp_path / "g.fna"], dst) is None
     assert str(dst / "default" / "panel.sketch") in " ".join(called["cmd"])
     assert not (dst / "default" / "panel.sketch" / "old.db").exists()
+
+
+def test_sketch_uses_bare_genome_names(monkeypatch, tmp_path):
+    """skani records the argument text as the reference name: the build runs in
+    genomes/ with plain filenames so reports and the taxa map stay path-free."""
+    import types
+
+    dst = tmp_path / "dst"
+    genomes = dst / "genomes"
+    genomes.mkdir(parents=True)
+    fnas = [genomes / "a.fna", genomes / "b.fna"]
+    for fna in fnas:
+        fna.write_text(">x\nACGT\n")
+    called = {}
+
+    def fake_run(cmd, **kwargs):
+        called["cmd"] = cmd
+        called["cwd"] = kwargs.get("cwd")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(db.subprocess, "run", fake_run)
+    assert db._build_skani_sketch("/bin/skani", fnas, dst) is None
+    assert called["cmd"][:2] == ["/bin/skani", "sketch"]
+    assert "a.fna" in called["cmd"] and "b.fna" in called["cmd"]
+    assert all(not Path(arg).is_absolute() for arg in called["cmd"][2:] if arg.endswith(".fna"))
+    assert called["cwd"] == str(genomes)

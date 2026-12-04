@@ -97,7 +97,7 @@ genes are not assembled first, so a read set is never turned into contigs.
 ### Principle
 
 skani performs whole-genome ANI comparison of contigs against a curated
-reference panel (291 genomes, 30 enabled pathogen species).
+reference panel (292 genomes, 30 enabled pathogen species).
 
 ### Thresholds
 

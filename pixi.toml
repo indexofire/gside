@@ -16,7 +16,7 @@ cov = "pytest tests/ -q --cov=src/gside --cov-report=term-missing --cov-fail-und
 [dependencies]
 python = ">=3.12,<3.13"
 blast = ">=2.16"
-skani = "0.3.*"
+skani = "0.4.*"
 mash = ">=2.3"
 sourmash = ">=4.9"
 minimap2 = ">=2.31,<3"

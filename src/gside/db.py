@@ -40,13 +40,13 @@ from .config import BUNDLED_DB_ROOT, GTDB_DB, SPECIES_DB_DIR, db_root_source, wh
 _MANIFEST_DIR = SPECIES_DB_DIR / "D2_ani" / "manifests"
 
 PANEL_RELEASE_URL = (
-    "https://github.com/indexofire/gside/releases/download/db-v0.1/panel.sketch.tar.gz"
+    "https://github.com/indexofire/gside/releases/download/db-v0.2/panel.sketch.tar.gz"
 )
 MASH_ZENODO_URL = "https://zenodo.org/records/22664519/files/RefSeqSketches_237.msh.gz"
 MASH_MD5 = "dee53b23af3ab120333f9eb1b95ae60f"
 # Pinned SHA256 digests (hex) of downloaded artifacts. An empty string means
 # no checksum is pinned yet; _verify_sha256 prints a warning and skips.
-PANEL_SHA256 = "f9bdbeeaa744a6ed9fafef98e854d309eebc8d060df787345c2d7cdd1e36e595"
+PANEL_SHA256 = "fa6091bcf94042710f8136fc2cbbb995ae1f6486b536d65a3f2d9578c78774a8"
 # Upstream publishes no digest for the 3.9GB signature zip; this value was
 # pinned after a locally verified download (2026-10-21): complete size, zip
 # integrity, 143,385 k=31 DNA signatures, CC0. Override at runtime with
@@ -133,6 +133,8 @@ _COMPONENTS: dict[str, tuple[str, str, list[list[tuple[str, Callable[[Path], boo
         "ani",
         "D2_ani",
         [
+            # skani 0.4 renamed the database files (sketches.db2, index.db2).
+            [("default/panel.sketch/sketches.db2", Path.exists)],
             [("default/panel.sketch/sketches.db", Path.exists)],
             [("default/panel.sketch", Path.is_file)],
         ],
@@ -554,15 +556,22 @@ def _download_panel_genomes(
 
 
 def _build_skani_sketch(skani_bin: str, fnas: list[Path], dst: Path) -> str | None:
-    """Sketch every genome into ``panel.sketch``; returns an error or None."""
+    """Sketch every genome into ``panel.sketch``; returns an error or None.
+
+    Runs inside ``genomes/`` with plain filenames: skani records the argument
+    text it is given as the reference name, and the panel metadata is keyed by
+    filename. Passing paths would put machine paths into every report.
+    """
     print(f"  building skani sketch from {len(fnas)} genomes...")
     default_dir = dst / "default"
     default_dir.mkdir(parents=True, exist_ok=True)
-    sketch_dir = default_dir / "panel.sketch"
+    sketch_dir = (default_dir / "panel.sketch").resolve()
     if sketch_dir.exists():
         shutil.rmtree(sketch_dir)
+    genomes_dir = fnas[0].parent if fnas else dst / "genomes"
     result = subprocess.run(
-        [skani_bin, "sketch", *[str(f) for f in fnas], "-o", str(sketch_dir)],
+        [skani_bin, "sketch", *[f.name for f in fnas], "-o", str(sketch_dir)],
+        cwd=str(genomes_dir),
         capture_output=True,
         text=True,
         timeout=_DOWNLOAD_TIMEOUT,

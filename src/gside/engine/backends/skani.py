@@ -18,8 +18,8 @@ def _find_bin() -> str:
     return require_bin(
         "skani",
         hint=(
-            "skani not found in PATH. Install: pixi add 'skani=0.3.*' (locked to "
-            "match the official pre-sketched GTDB database format)"
+            "skani not found in PATH. Install: pixi add 'skani=0.4.*' (the panel "
+            "sketch is built with skani 0.4)"
         ),
         resolver=which,
     )
