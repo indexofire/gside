@@ -49,8 +49,12 @@ gside scan contigs.fna --mode ani
 gside --version
 ```
 
-Check `pixi.toml` for the canonical task definitions — only `docs` / `docs-build`
-exist as pixi tasks; everything else runs via `python -m` or the `gside` script.
+Check `pixi.toml` for the canonical task definitions: `check`, `fix`, `typecheck`
+and `cov` gate the code, `docs` / `docs-build` build the site; everything else runs
+via `python -m` or the `gside` script. Run the tasks inside the dev environment
+(`pixi run -e dev typecheck`); executing `.pixi/envs/dev/bin/pyright` from an
+unactivated shell resolves a different interpreter and reports `rich` / `pydantic`
+as unresolved.
 
 **Keep `pixi.lock` in sync and on schema v7.** The lock is generated with
 pixi >= 0.68 (v7), which no longer records an input hash for the editable
@@ -64,7 +68,10 @@ CI enforces `pixi lock --check`.
 ## Lint / Format Commands
 
 ```bash
-# No pixi tasks exist for lint; use the pip-installed ruff from .[dev]
+# Canonical tasks (the tools live in the dev environment)
+pixi run -e dev check    # ruff check + ruff format --check
+pixi run -e dev fix      # ruff check --fix + ruff format
+# Equivalently, with the dev extras installed:
 python -m ruff check src/ tests/
 python -m ruff format --check src/ tests/
 python -m ruff format src/ tests/
