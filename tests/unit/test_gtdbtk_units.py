@@ -43,6 +43,7 @@ def _fake_run_checked(
 
 def _ready(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(gt, "GTDB_DB", tmp_path / "gtdb")
+    monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: tmp_path / "missing-d5")
     monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
 
 
@@ -82,8 +83,9 @@ class TestSpeciesParsing:
 
 
 class TestUnavailable:
-    def test_missing_db_raises_actionable(self, monkeypatch):
+    def test_missing_db_raises_actionable(self, monkeypatch, tmp_path):
         monkeypatch.setattr(gt, "GTDB_DB", None)
+        monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: tmp_path / "missing-d5")
         monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
         with pytest.raises(RuntimeError, match="GTDB-Tk not available") as exc:
             identify_by_gtdbtk("q.fna")
@@ -128,7 +130,8 @@ class TestClassifyWf:
         identify_by_gtdbtk(_contigs(tmp_path), threads=9)
         cmd, timeout, name, _kwargs = cmds[0]
         assert cmd[0] == "/bin/gtdbtk" and cmd[1] == "classify_wf"
-        assert cmd[cmd.index("--database") + 1] == str(tmp_path / "gtdb")
+        assert "--database" not in cmd
+        assert _kwargs["env"]["GTDBTK_DATA_PATH"] == str(tmp_path / "gtdb")
         assert cmd[cmd.index("--cpus") + 1] == "9"
         assert timeout == 3600
         assert name == "gtdbtk"
@@ -232,7 +235,8 @@ class TestD5Databases:
         monkeypatch.setattr(gt, "run_checked", _fake_run_checked(cmds=cmds))
         result = identify_by_gtdbtk(_contigs(tmp_path))
         assert result.database == {"name": "r232", "version": "R232", "data_path": str(data)}
-        assert cmds[0][0][cmds[0][0].index("--database") + 1] == str(data)
+        assert "--database" not in cmds[0][0]
+        assert cmds[0][3]["env"]["GTDBTK_DATA_PATH"] == str(data)
 
     def test_multiple_databases_report_provenance_and_best_call(self, monkeypatch, tmp_path):
         first, first_data = self._entry(tmp_path, "r232", _BAC120_LINE)
@@ -240,7 +244,7 @@ class TestD5Databases:
         monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
 
         def run_checked(cmd: list[str], *, timeout: int, name: str, **kwargs: object):
-            database = Path(cmd[cmd.index("--database") + 1])
+            database = Path(kwargs["env"]["GTDBTK_DATA_PATH"])
             classification = _BAC120_LINE if database == first_data else "d__Bacteria"
             out_dir = Path(cmd[cmd.index("--out_dir") + 1])
             out_dir.mkdir(parents=True, exist_ok=True)

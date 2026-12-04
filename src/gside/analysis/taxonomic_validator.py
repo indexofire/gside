@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -103,7 +104,7 @@ def _tool_version(binary: str) -> str:
             capture_output=True,
             text=True,
             timeout=_VERSION_TIMEOUT,
-            env={**__import__("os").environ, "PATH": pixi_path()},
+            env={**os.environ, "PATH": pixi_path()},
         )
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -165,7 +166,7 @@ def _run_checkm2(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[
             capture_output=True,
             text=True,
             timeout=_CHECKM2_TIMEOUT,
-            env={**__import__("os").environ, "PATH": pixi_path()},
+            env={**os.environ, "PATH": pixi_path()},
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         result.update(status=ToolStatus.FAILED, error=f"CheckM2 failed: {exc}")
@@ -222,8 +223,6 @@ def _run_gtdbtk(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[s
         str(genome_dir),
         "--out_dir",
         str(out_dir),
-        "--database",
-        str(GTDB_DB),
         "--cpus",
         str(threads),
     ]
@@ -233,7 +232,12 @@ def _run_gtdbtk(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[s
             capture_output=True,
             text=True,
             timeout=_GTDBTK_TIMEOUT,
-            env={**__import__("os").environ, "PATH": pixi_path()},
+            env={
+                **os.environ,
+                "PATH": f"{Path(gtdbtk).parent}:{pixi_path()}",
+                "GTDBTK_DATA_PATH": str(GTDB_DB),
+                "GTDBDB": str(GTDB_DB),
+            },
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         result.update(status=ToolStatus.FAILED, note=f"GTDB-Tk failed: {exc}")

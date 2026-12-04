@@ -34,13 +34,14 @@ def run_checked(
     name: str,
     exit_in_msg: bool = True,
     truncate: int | None = 500,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run ``cmd`` captured; on nonzero exit raise RuntimeError as
     ``"{name}{' (exit N)' if exit_in_msg}: {stderr.strip()[:truncate]}"``.
     """
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
     if proc.returncode != 0:
-        detail = proc.stderr.strip()
+        detail = proc.stderr.strip() or proc.stdout.strip()
         if truncate is not None:
             detail = detail[:truncate]
         exit_part = f" (exit {proc.returncode})" if exit_in_msg else ""

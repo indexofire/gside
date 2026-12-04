@@ -176,8 +176,8 @@ sourmash gather 对查询做最小集合覆盖（containment），基于 GTDB �
 
 ### 原理
 
-GTDB-Tk `classify_wf` 将组装放入 GTDB 参考树
-（`classify_wf --genome_dir ... --out_dir ... --database $GTDBTK_DATA_PATH`）。
+GTDB-Tk 二进制与参考数据版本必须匹配：R226 对应 GTDB-Tk 2.4.1–2.6.1，2.7+ 需要 R232。GTDB-Tk `classify_wf` 将组装放入 GTDB 参考树
+（`classify_wf --genome_dir ... --out_dir ...`，并将 `GTDBTK_DATA_PATH` 指向所选 D5 数据目录）。
 分类串从 `gtdbtk.bac120.summary.tsv` 解析（回退 `gtdbtk.ar122.summary.tsv`），
 物种名取最后一个 `s__` 位阶。
 

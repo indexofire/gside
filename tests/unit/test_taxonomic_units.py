@@ -132,8 +132,11 @@ class TestGtdbtk:
     def test_bac120_success(self, tmp_path, monkeypatch):
         self._ready(monkeypatch, tmp_path)
         (tmp_path / "q.fna").write_text(">q\nACGT\n")
+        seen: dict = {}
 
         def fake(cmd, **kwargs):
+            seen["cmd"] = cmd
+            seen["env"] = kwargs.get("env", {})
             out = Path(cmd[cmd.index("--out_dir") + 1])
             out.mkdir(parents=True, exist_ok=True)
             (out / "gtdbtk.bac120.summary.tsv").write_text(
@@ -145,6 +148,8 @@ class TestGtdbtk:
         result = _run_gtdbtk(str(tmp_path / "q.fna"), tmp_path / "o", threads=8)
         assert result["status"] == "ok"
         assert result["classification"] == "d__Bacteria;s__X"
+        assert "--database" not in seen["cmd"]
+        assert seen["env"]["GTDBTK_DATA_PATH"] == str(tmp_path / "gtdb")
 
     def test_ar122_fallback(self, tmp_path, monkeypatch):
         self._ready(monkeypatch, tmp_path)

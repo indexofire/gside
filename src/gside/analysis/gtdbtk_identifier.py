@@ -9,6 +9,7 @@ confidence call wins while the provenance lists every database consulted.
 
 from __future__ import annotations
 
+import os
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -26,7 +27,8 @@ from gside.engine._env import require_bin, run_checked
 _UNAVAILABLE = (
     "GTDB-Tk not available — install gtdbtk and register D5_gtdbtk/default"
     " (run: gside db setup --tier gtdbtk), or set GTDBTK_DATA_PATH"
-    " (see https://ecogenomics.github.io/GTDBTk/)"
+    " (reference release must match the binary: R226 with 2.4.1-2.6.1,"
+    " R232 with 2.7+; see https://ecogenomics.github.io/GTDBTk/)"
 )
 _CONF_RANK = {"high": 2, "medium": 1, "low": 0}
 
@@ -70,6 +72,8 @@ def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str
         genome_dir.mkdir()
         (genome_dir / "query.fna").write_text(Path(contigs).read_text())
         out_dir = Path(tmp) / "output"
+        # GTDB-Tk 2.4-2.6 selects the reference package with
+        # GTDBTK_DATA_PATH; classify_wf has no --database option.
         run_checked(
             [
                 binary,
@@ -78,13 +82,18 @@ def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str
                 str(genome_dir),
                 "--out_dir",
                 str(out_dir),
-                "--database",
-                str(database),
                 "--cpus",
                 str(threads),
             ],
             timeout=3600,
             name="gtdbtk",
+            truncate=4000,
+            env={
+                **os.environ,
+                "PATH": f"{Path(binary).parent}:{os.environ.get('PATH', '')}",
+                "GTDBTK_DATA_PATH": str(database),
+                "GTDBDB": str(database),
+            },
         )
         classification = _read_classification(out_dir)
     species = _species_from_classification(classification)

@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- GTDB-Tk `classify_wf` now selects the reference package through the `GTDBTK_DATA_PATH` environment variable instead of passing the unsupported `--database` flag; this fixes `scan -m gtdbtk` on GTDB-Tk 2.4–2.6.
+
 ### Changed
 
 - **ANI panel rebuilt with skani 0.4.** `skani` is pinned to `0.4.*`, the

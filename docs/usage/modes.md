@@ -197,8 +197,8 @@ The result also exposes `ani` and a per-match `gather_partition`
 
 ### Principle
 
-GTDB-Tk `classify_wf` places the assembly into the GTDB reference tree
-(`classify_wf --genome_dir ... --out_dir ... --database $GTDBTK_DATA_PATH`).
+The GTDB-Tk binary and reference release must match: R226 works with GTDB-Tk 2.4.1–2.6.1; 2.7+ requires R232. GTDB-Tk `classify_wf` places the assembly into the GTDB reference tree
+(`classify_wf --genome_dir ... --out_dir ...` with `GTDBTK_DATA_PATH` set to the selected D5 data directory).
 The classification string is parsed from `gtdbtk.bac120.summary.tsv`
 (fallback: `gtdbtk.ar122.summary.tsv`); the species is the last `s__` rank.
 
