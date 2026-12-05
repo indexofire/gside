@@ -49,8 +49,7 @@ gside 保留原有的结果语义：
 ## 自定义 marker 数据库
 
 marker 路径直接对数据库的 `markers.fasta` 做比对，不再需要预构建的
-`markers_blastdb`；适配器会忽略 `metadata.yaml: blast_db`（但该字段仍会为旧数据库
-输出）。
+`markers_blastdb`；适配器会忽略 `metadata.yaml: blast_db`。
 
 ## 不走 gseek 的部分
 

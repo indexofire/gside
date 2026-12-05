@@ -243,7 +243,7 @@ tests/
 data/
 ├── db/
 │   ├── D1_marker/            # marker layer, one subdirectory per database:
-│   │   ├── default/           # bundled DB (rules+fasta+blastdb+metadata)
+│   │   ├── default/           # bundled DB (rules+fasta+metadata)
 │   │   └── cpin/              # bundled CPIN extension (tracked; rpoB/gyrB controls)
 │   ├── D2_ani/               # ani layer (default/ holds sketch; genomes/ + manifests/ tracked recipe)
 │   ├── D3_mash/              # mash layer (default/mash.msh)

@@ -12,7 +12,7 @@ have any number of named databases (for example `cpin`, `food`, `r232`).
 
 | Layer | Directory | Contents | Size | Purpose |
 |-------|-----------|----------|------|---------|
-| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` + BLAST index | ~1MB | Target-gene identification (L1) |
+| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` | ~1MB | Target-gene identification (L1) |
 | **ani** | `D2_ani` | reference panel + skani sketch | ~130MB sketch / ~1GB genomes | Assembly ANI (L2) |
 | **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash distance (L2) |
 | **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | Gather classification (L2) |

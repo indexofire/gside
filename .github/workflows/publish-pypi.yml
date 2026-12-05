@@ -58,7 +58,6 @@ jobs:
                 for asset in ('marker_rules.yaml', 'markers.fasta'):
                     path = f'gside/data/db/D1_marker/{sub}/{asset}'
                     assert any(n.endswith(path) for n in names), f'{path} missing from wheel'
-            assert any(n.endswith('gside/data/db/D1_marker/default/markers_blastdb.nhr') for n in names), 'default blastdb missing from wheel'
         print('wheel OK: version', version, '+ bundled default/cpin marker databases')
         "
 

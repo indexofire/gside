@@ -42,7 +42,7 @@ Named databases live under the layer directory inside the database root
 ```text
 data/db/
 ├── D1_marker/               # marker layer: one subdirectory per database
-│   ├── default/             # bundled default (markers.fasta + rules + blastdb)
+│   ├── default/             # bundled default (markers.fasta + rules)
 │   └── cpin/                # bundled CPIN extension (ships with gside)
 ├── D2_ani/                  # ANI layer (default/ holds panel.sketch; genomes/ is build input)
 │   └── <name>/              # your named ANI databases

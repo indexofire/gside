@@ -171,7 +171,7 @@ def ensure_marker_seed(root: Path | str | None = None) -> list[str]:
 
     Fresh installs resolve the root to the user's XDG data dir, which starts
     empty; the wheel ships the marker tier as a seed so marker mode (and the
-    lazy BLAST index build, which needs a writable DB directory) works before
+    gseek's first-use index build, which needs a writable cache directory) works before
     any ``gside db setup``. Returns the database names it copied. Best-effort:
     copy failures are swallowed — a read-only root only loses seeding, the
     command itself keeps reporting whatever is actually on disk.

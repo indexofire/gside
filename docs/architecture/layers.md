@@ -79,7 +79,7 @@ gside/
 | Principle | Implementation |
 |-----------|---------------|
 | **Rules as data** | 48 species rules in YAML; new species without code changes |
-| **Backends injected per method** | The analysis layer picks blastn / skani / mash / sourmash directly |
+| **gseek adapters per method** | Every alignment/distance call goes through `gseek_bridge` |
 | **JSON contract** | All output in one unified JSON format on stdout |
 | **Graceful degradation** | Missing database/binary returns clear error, never crashes |
 | **Independent operation** | Standalone install and use, no external service required |

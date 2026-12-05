@@ -52,7 +52,6 @@ def test_load_custom_database_metadata(tmp_path: Path) -> None:
     assert db.name == "my_markers"
     assert db.description == "test DB"
     assert db.version == "7"
-    assert db.blast_db == root / "markers_blastdb"
     assert db.to_dict()["schema"] == marker_db.MARKER_DB_SCHEMA
 
 

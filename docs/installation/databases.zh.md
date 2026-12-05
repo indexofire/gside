@@ -11,7 +11,7 @@ gside 的参考数据库按五个**层**（D1–D5）组织。层名、扫描模
 
 | 层 | 目录 | 内容 | 大小 | 用途 |
 |----|------|------|------|------|
-| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` + BLAST 索引 | ~1MB | 靶基因鉴定（L1） |
+| **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` | ~1MB | 靶基因鉴定（L1） |
 | **ani** | `D2_ani` | 参考面板 + skani sketch | ~130MB sketch / ~1GB 基因组 | 组装 ANI（L2） |
 | **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash 距离（L2） |
 | **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | gather 分类（L2） |

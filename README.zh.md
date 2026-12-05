@@ -29,7 +29,7 @@ contigs / reads
 - **两种群落模式。** Kraken2 + Bracken、sylph，或两者合并。
 - **组装质量评估。** CheckM2 完整度/污染度 + GTDB-Tk 分类。
 - **面向自动化。** 稳定 JSON 信封、结构化缺库错误、`--auto-setup`、机器可读数据库状态和 MCP 服务器。
-- **默认使用 gseek 引擎。** marker BLAST、read screening、mash、sourmash 和 ani/skani 均通过 [gseek](https://github.com/indexofire/gseek) 运行；`GSIDE_ENGINE=legacy|shadow` 保留用于调试与 parity 对比。
+- **统一使用 gseek。** marker BLAST、read screening、mash、sourmash 和 ani/skani 均通过 [gseek](https://github.com/indexofire/gseek) 运行；gseek 是唯一的比对 API，没有子进程回退。
 
 ## 安装
 
@@ -51,13 +51,6 @@ kraken2, bracken, sylph, GTDB-Tk, CheckM2
 ```bash
 pixi install
 pixi run gside -V
-```
-
-引擎调试：
-
-```bash
-GSIDE_ENGINE=legacy gside scan contigs.fna -m marker   # 旧子进程路径
-GSIDE_ENGINE=shadow gside scan contigs.fna -m marker   # 两套都跑，返回 legacy
 ```
 
 如果工具不在当前环境，可指定其目录：
@@ -271,7 +264,7 @@ pixi run pytest         # 单元测试
 pixi run docs-build     # 严格 MkDocs 构建
 ```
 
-测试覆盖 CLI、数据库输出、分层仲裁、结果契约以及 gseek/legacy parity 路径。缺少外部工具时，相关集成测试会自动跳过。
+测试覆盖 CLI、数据库输出、分层仲裁、结果契约以及 gseek 比对适配器。缺少外部工具时，相关集成测试会自动跳过。
 
 ## 目录结构
 
@@ -280,12 +273,12 @@ src/gside/
   api.py                 公共 Python facade
   cli.py                 Click CLI
   analysis/              各鉴定引擎
-  engine/                工具后端与 gseek 桥
+  engine/                gseek 比对适配器
   db.py                  数据库层/下载
   mcp.py                 MCP 服务器
 docs/                    中英文双语文档
 data/db/D1_marker/       随包 marker 数据库
-tests/                   单元与 parity 测试
+tests/                   单元与集成测试
 ```
 
 ## 许可证与生态

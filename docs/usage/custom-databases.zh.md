@@ -42,7 +42,7 @@ gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 ```text
 data/db/
 ├── D1_marker/               # marker 层：一个子目录一个数据库
-│   ├── default/             # 随包默认库（markers.fasta + 规则 + blastdb）
+│   ├── default/             # 随包默认库（markers.fasta + 规则）
 │   └── cpin/                # 随包发行的 CPIN 扩展库
 ├── D2_ani/                  # ANI 层（default/ 存 sketch；genomes/ 为构建输入）
 │   └── <name>/              # 你的命名 ANI 库

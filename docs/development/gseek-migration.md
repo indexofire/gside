@@ -52,7 +52,7 @@ types are in `src/gside/engine/types.py`.
 
 The marker path aligns directly against the database's `markers.fasta`. A
 pre-built `markers_blastdb` is no longer required, and `metadata.yaml: blast_db`
-is ignored by the adapter (the field is still reported for older databases).
+is ignored by the adapter.
 
 ## Not routed through gseek
 

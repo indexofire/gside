@@ -1,8 +1,8 @@
 """Marker screening with the gseek-only short-read aligners (real binaries).
 
-``bwa-mem2`` and ``bowtie2`` have no gside legacy recipe; they run through
-gseek and must produce the same per-gene aggregates as minimap2 on exact
-reads.  Each aligner is skipped when its binary (or gseek) is missing.
+``bwa-mem2`` and ``bowtie2`` run through gseek and must produce the same
+per-gene aggregates as minimap2 on exact reads.  Each aligner is skipped
+when its binary (or gseek) is missing.
 """
 
 from __future__ import annotations

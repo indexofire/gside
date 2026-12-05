@@ -1,4 +1,4 @@
-"""Multi-gene species identifier using the expanded markers BLAST database.
+"""Multi-gene species identifier using the marker FASTA + rule database.
 
 Replaces the single-gene species_identifier for routine use. Reads
 marker_rules.yaml for gene combination logic and scoring.

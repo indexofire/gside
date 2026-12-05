@@ -228,7 +228,7 @@ class TestD5Databases:
 
     def test_default_d5_entry_beats_env(self, monkeypatch, tmp_path):
         entry, data = self._entry(tmp_path, "r232", _BAC120_LINE)
-        monkeypatch.setattr(gt, "GTDB_DB", tmp_path / "legacy-env")
+        monkeypatch.setattr(gt, "GTDB_DB", tmp_path / "old-env")
         monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: entry)
         monkeypatch.setattr(gt, "which", lambda name: "/bin/gtdbtk")
         cmds: list = []

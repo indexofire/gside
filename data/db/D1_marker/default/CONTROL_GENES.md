@@ -106,15 +106,12 @@ sequence when a verified reference genome is available.
 3. Extract ~1 kb around the best hit.
 4. Add to `markers.fasta`:
    ```
-   >markers~~~rpob-<species>~~~<accession> rpoB [<species name>] role=control
+   >gside|db=species_markers_v2|gene=rpob-<species>|acc=<accession>|func=control|note=rpoB [<species name>]
    ```
 5. Add to `metadata.yaml`:
    ```yaml
    control_genes:
      <Species_name>: [rpob-<species>]
    ```
-6. Rebuild the BLAST database:
-   ```bash
-   makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb -parse_seqids
-   ```
-7. Validate: `gside db validate <D1_marker path>`
+6. Validate: `gside db validate <D1_marker path>` (gseek builds its cache
+   index on first use)

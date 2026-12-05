@@ -50,12 +50,6 @@ class MarkerDatabase:
     custom: bool = False
 
     @property
-    def blast_db(self) -> Path:
-        """BLAST database prefix (``makeblastdb -out`` value)."""
-        configured = self.metadata.get("blast_db")
-        return self.root / str(configured) if configured else self.root / "markers_blastdb"
-
-    @property
     def extends(self) -> str:
         """Sibling database name this one pools in at runtime (``metadata.yaml``)."""
         return str(self.metadata.get("extends", "")).strip()
@@ -200,7 +194,6 @@ class MarkerDatabase:
             "path": str(self.root),
             "fasta": str(self.fasta),
             "rules": str(self.rules),
-            "blast_db": str(self.blast_db),
             "custom": self.custom,
         }
 
