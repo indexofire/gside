@@ -166,6 +166,13 @@ sourmash gather 对查询做最小集合覆盖（containment），基于 GTDB �
 结果同时给出 `ani` 以及逐匹配的 `gather_partition`
 （`species`、`f_unique_weighted`、`ani`）。
 
+### 批量性能
+
+签名 zip 对每个 query 都要做一次全库 prefetch。建议一次性构建可选的
+rocksdb 索引（`gside db index -d sourmash --index-format rocksdb`）；scan 会
+自动识别 `gtdb-k31.rocksdb/`，并通过其 JSON sidecar 跳过 12GB tree hash。
+zip 不会被修改或替换。
+
 ### 适用场景
 
 - 需要与 GTDB 分类体系对齐时

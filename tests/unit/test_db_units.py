@@ -252,7 +252,9 @@ class TestRunDbCommand:
         assert run_db_command(["wat"]) == 1
 
     def test_setup_error_propagates_exit_1(self, monkeypatch):
-        monkeypatch.setattr(db, "db_setup", lambda tier, source: {"x": "ERROR: boom"})
+        monkeypatch.setattr(
+            db, "db_setup", lambda tier, source="", index_format="zip": {"x": "ERROR: boom"}
+        )
         assert run_db_command(["setup", "panel"]) == 1
 
     def test_setup_ok(self, root):
@@ -334,19 +336,23 @@ class TestRunSetupArgs:
     def test_tier_and_source(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(
-            db, "db_setup", lambda tier, source="": seen.update(tier=tier, source=source) or {}
+            db,
+            "db_setup",
+            lambda tier, source="", index_format="zip": seen.update(tier=tier, source=source) or {},
         )
         assert run_db_command(["setup", "--tier", "mash", "--source", "/s"]) == 0
         assert seen == {"tier": "mash", "source": "/s"}
 
     def test_bare_setup_defaults_ani(self, monkeypatch):
         seen = {}
-        monkeypatch.setattr(db, "db_setup", lambda tier, source="": seen.update(tier=tier) or {})
+        monkeypatch.setattr(
+            db, "db_setup", lambda tier, source="", index_format="zip": seen.update(tier=tier) or {}
+        )
         assert run_db_command(["setup"]) == 0
         assert seen == {"tier": "ani"}
 
     def test_unknown_args_skipped(self, monkeypatch):
-        monkeypatch.setattr(db, "db_setup", lambda tier, source="": {})
+        monkeypatch.setattr(db, "db_setup", lambda tier, source="", index_format="zip": {})
         assert run_db_command(["setup", "--bogus", "x", "--tier"]) == 0
 
 
@@ -921,3 +927,226 @@ def test_sketch_uses_bare_genome_names(monkeypatch, tmp_path):
     assert "a.fna" in called["cmd"] and "b.fna" in called["cmd"]
     assert all(not Path(arg).is_absolute() for arg in called["cmd"][2:] if arg.endswith(".fna"))
     assert called["cwd"] == str(genomes)
+
+
+class TestSourmashRocksdb:
+    def _zip_db(self, root):
+        default = root / "D4_sourmash" / "default"
+        _touch(default / "gtdb-reps-k31.zip")
+        _touch(default / "lineages.csv")
+        return default
+
+    def test_sidecar_records_size_and_digest(self, tmp_path):
+        target = tmp_path / "gtdb-k31.rocksdb"
+        target.mkdir()
+        (target / "CURRENT").write_text("x")
+        size, digest = db._write_rocksdb_sidecar(target)
+        payload = json.loads((tmp_path / "gtdb-k31.rocksdb.json").read_text())
+        assert payload == {
+            "size": size,
+            "sha256": digest,
+            "algorithm": "gseek.tree/1",
+        }
+        assert size == (target / "CURRENT").stat().st_size
+
+    def test_builder_uses_sourmash_index_and_is_atomic(self, root, monkeypatch):
+        default = self._zip_db(root)
+        calls = {}
+        monkeypatch.setattr(db, "which", lambda tool: "/bin/sourmash")
+        monkeypatch.setattr(
+            db, "_write_rocksdb_sidecar", lambda target: calls.setdefault("sidecar", target)
+        )
+
+        def fake_run(cmd, **kwargs):
+            calls["cmd"] = cmd
+            Path(cmd[-2]).mkdir()
+            return __import__("types").SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(db.subprocess, "run", fake_run)
+        message = db._build_sourmash_rocksdb(default)
+        assert message.startswith("built rocksdb index")
+        assert calls["cmd"][:6] == ["/bin/sourmash", "index", "-F", "rocksdb", "-k", "31"]
+        assert calls["cmd"][-1] == str(default / "gtdb-reps-k31.zip")
+        assert calls["sidecar"] == default / "gtdb-k31.rocksdb"
+        assert (default / "gtdb-k31.rocksdb").is_dir()
+
+    def test_builder_failure_leaves_no_target(self, root, monkeypatch):
+        default = self._zip_db(root)
+        monkeypatch.setattr(db, "which", lambda tool: "/bin/sourmash")
+        monkeypatch.setattr(
+            db.subprocess,
+            "run",
+            lambda cmd, **kwargs: __import__("types").SimpleNamespace(returncode=1),
+        )
+        message = db._build_sourmash_rocksdb(default)
+        assert message.startswith("ERROR: sourmash index failed")
+        assert not (default / "gtdb-k31.rocksdb").exists()
+
+    def test_builder_requires_zip(self, root):
+        default = root / "D4_sourmash" / "default"
+        default.mkdir(parents=True)
+        message = db._build_sourmash_rocksdb(default)
+        assert "gtdb-reps-k31.zip" in message
+
+    def test_setup_rocksdb_builds_after_existing_zip(self, root, monkeypatch):
+        self._zip_db(root)
+        calls = []
+        monkeypatch.setattr(
+            db, "_build_sourmash_rocksdb", lambda default, **kw: calls.append(default) or "built!"
+        )
+        assert db.db_setup("sourmash", index_format="rocksdb")["sourmash"] == "built!"
+        assert calls == [root / "D4_sourmash" / "default"]
+
+    def test_setup_rejects_rocksdb_for_other_layers(self):
+        with pytest.raises(ValueError, match="only available for sourmash"):
+            db.db_setup("ani", index_format="rocksdb")
+
+    def test_index_builds_rocksdb(self, root, monkeypatch):
+        self._zip_db(root)
+        monkeypatch.setattr(db, "_build_sourmash_rocksdb", lambda default, **kw: "built!")
+        assert db.db_index("sourmash", index_format="rocksdb") == {"sourmash": "built!"}
+
+
+def test_run_db_command_index(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        db,
+        "db_index",
+        lambda tier, index_format, *, force=False: (
+            seen.update(tier=tier, index_format=index_format, force=force) or {"sourmash": "built!"}
+        ),
+    )
+    assert db.run_db_command(["index", "--db", "sourmash", "--force"]) == 0
+    assert seen == {"tier": "sourmash", "index_format": "rocksdb", "force": True}
+
+
+class TestSourmashRocksdbEdges:
+    def _zip_db(self, root):
+        default = root / "D4_sourmash" / "default"
+        _touch(default / "gtdb-reps-k31.zip")
+        _touch(default / "lineages.csv")
+        return default
+
+    def test_existing_index_with_sidecar_is_ready(self, root):
+        default = self._zip_db(root)
+        target = default / "gtdb-k31.rocksdb"
+        target.mkdir()
+        (default / "gtdb-k31.rocksdb.json").write_text("{}")
+        assert db._build_sourmash_rocksdb(default).startswith("already ready (rocksdb)")
+
+    def test_existing_index_without_sidecar_writes_one(self, root, monkeypatch):
+        default = self._zip_db(root)
+        (default / "gtdb-k31.rocksdb").mkdir()
+        calls = []
+        monkeypatch.setattr(db, "_write_rocksdb_sidecar", lambda target: calls.append(target))
+        message = db._build_sourmash_rocksdb(default)
+        assert message.startswith("rocksdb index already present")
+        assert calls == [default / "gtdb-k31.rocksdb"]
+
+    def test_existing_index_sidecar_failure(self, root, monkeypatch):
+        default = self._zip_db(root)
+        (default / "gtdb-k31.rocksdb").mkdir()
+        monkeypatch.setattr(
+            db, "_write_rocksdb_sidecar", lambda target: (_ for _ in ()).throw(OSError("boom"))
+        )
+        assert db._build_sourmash_rocksdb(default).startswith("ERROR: rocksdb sidecar failed")
+
+    def test_missing_sourmash_binary(self, root, monkeypatch):
+        default = self._zip_db(root)
+        monkeypatch.setattr(db, "which", lambda tool: None)
+        assert db._build_sourmash_rocksdb(default).startswith("ERROR: sourmash not found")
+
+    def test_timeout_is_reported(self, root, monkeypatch):
+        import subprocess
+
+        default = self._zip_db(root)
+        monkeypatch.setattr(db, "which", lambda tool: "/bin/sourmash")
+
+        def boom(cmd, **kwargs):
+            raise subprocess.TimeoutExpired(cmd, 1)
+
+        monkeypatch.setattr(db.subprocess, "run", boom)
+        assert db._build_sourmash_rocksdb(default).startswith("ERROR: sourmash index failed")
+
+    def test_force_replaces_existing_index(self, root, monkeypatch):
+        default = self._zip_db(root)
+        target = default / "gtdb-k31.rocksdb"
+        target.mkdir()
+        (target / "old").write_text("old")
+        (default / ".gtdb-k31.rocksdb.tmp").mkdir()
+        monkeypatch.setattr(db, "which", lambda tool: "/bin/sourmash")
+        monkeypatch.setattr(db, "_write_rocksdb_sidecar", lambda target: None)
+
+        def fake_run(cmd, **kwargs):
+            tmp = Path(cmd[-2])
+            if tmp.exists():
+                shutil.rmtree(tmp)
+            tmp.mkdir()
+            (tmp / "new").write_text("new")
+            return __import__("types").SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(db.subprocess, "run", fake_run)
+        assert db._build_sourmash_rocksdb(default, force=True).startswith("built rocksdb")
+        assert (target / "new").is_file()
+        assert not (target / "old").exists()
+
+    def test_sidecar_failure_after_successful_build(self, root, monkeypatch):
+        default = self._zip_db(root)
+        monkeypatch.setattr(db, "which", lambda tool: "/bin/sourmash")
+        monkeypatch.setattr(
+            db, "_write_rocksdb_sidecar", lambda target: (_ for _ in ()).throw(OSError("boom"))
+        )
+
+        def fake_run(cmd, **kwargs):
+            Path(cmd[-2]).mkdir()
+            return __import__("types").SimpleNamespace(returncode=0)
+
+        monkeypatch.setattr(db.subprocess, "run", fake_run)
+        assert db._build_sourmash_rocksdb(default).startswith(
+            "ERROR: rocksdb built but sidecar failed"
+        )
+
+    def test_setup_propagates_build_error(self, root, monkeypatch):
+        self._zip_db(root)
+        monkeypatch.setattr(db, "_build_sourmash_rocksdb", lambda default, **kw: "ERROR: boom")
+        assert db.db_setup("sourmash", index_format="rocksdb")["sourmash"] == "ERROR: boom"
+
+    def test_invalid_index_format_rejected(self):
+        with pytest.raises(ValueError, match="unknown index format"):
+            db.db_setup("sourmash", index_format="sbt")
+
+    def test_db_index_rejects_unknown_format(self):
+        with pytest.raises(ValueError, match="unknown index format"):
+            db.db_index("sourmash", index_format="sbt")
+
+    def test_db_index_rejects_zip_format(self):
+        with pytest.raises(ValueError, match="supports only: rocksdb"):
+            db.db_index("sourmash", index_format="zip")
+
+    def test_db_index_rejects_non_sourmash(self):
+        with pytest.raises(ValueError, match="supports only"):
+            db.db_index("ani", index_format="rocksdb")
+
+
+def test_run_db_command_index_parses_format_and_ignores_unknown(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        db,
+        "db_index",
+        lambda tier, index_format, *, force=False: (
+            seen.update(tier=tier, index_format=index_format, force=force) or {"sourmash": "ok"}
+        ),
+    )
+    assert (
+        db.run_db_command(["index", "--db", "sourmash", "--index-format", "rocksdb", "junk"]) == 0
+    )
+    assert seen == {"tier": "sourmash", "index_format": "rocksdb", "force": False}
+
+
+def test_run_db_command_index_error_exits_one(monkeypatch):
+    monkeypatch.setattr(
+        db,
+        "db_index",
+        lambda tier, index_format, *, force=False: {"sourmash": "ERROR: boom"},
+    )
+    assert db.run_db_command(["index"]) == 1

@@ -104,3 +104,47 @@ class TestBuildErrors:
         assert dbmod._build_panel_from_manifest(tmp_path / "dst").startswith(
             "ERROR: skani sketch failed"
         )
+
+
+@pytest.mark.skipif(shutil.which("sourmash") is None, reason="sourmash not available")
+class TestBuildSourmashRocksdb:
+    def test_tiny_zip_builds_index_and_sidecar(self, tmp_path):
+        import random
+        import subprocess
+
+        from gside import db as dbmod
+        from gside.db_registry import layout_valid
+        from gside.engine.gseek_bridge import sourmash_gather
+
+        default = tmp_path / "D4_sourmash" / "default"
+        default.mkdir(parents=True)
+        random.seed(7)
+        sequence = "".join(random.choice("ACGT") for _ in range(120_000))
+        fasta = tmp_path / "tiny.fa"
+        fasta.write_text(f">tiny\n{sequence}\n", encoding="utf-8")
+        subprocess.run(
+            [
+                "sourmash",
+                "sketch",
+                "dna",
+                "-p",
+                "k=31,scaled=1000",
+                "-o",
+                str(default / "gtdb-reps-k31.zip"),
+                str(fasta),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        (default / "lineages.csv").write_text("ident,species\n", encoding="utf-8")
+
+        message = dbmod._build_sourmash_rocksdb(default)
+        assert message.startswith("built rocksdb index")
+        assert (default / "gtdb-k31.rocksdb").is_dir()
+        assert (default / "gtdb-k31.rocksdb.json").is_file()
+        assert layout_valid("sourmash", default) is True
+
+        rows = sourmash_gather(fasta, default / "gtdb-k31.rocksdb")
+        assert rows
+        assert rows[0]["name"]

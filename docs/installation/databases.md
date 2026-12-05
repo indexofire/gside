@@ -15,7 +15,7 @@ have any number of named databases (for example `cpin`, `food`, `r232`).
 | **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` | ~1MB | Target-gene identification (L1) |
 | **ani** | `D2_ani` | reference panel + skani sketch | ~130MB sketch / ~1GB genomes | Assembly ANI (L2) |
 | **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash distance (L2) |
-| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | Gather classification (L2) |
+| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages; optional rocksdb index | ~3.9GB zip / ~12GB rocksdb | Gather classification (L2) |
 | **gtdbtk** | `D5_gtdbtk` | pointers to external GTDB-Tk data | ~98GB external | Phylogenetic placement (L3) |
 | **all** | — | convenience group: `ani` + `mash` | ~310MB | Sketch downloads only; excludes `sourmash` and `gtdbtk` |
 
@@ -35,6 +35,7 @@ data/db/
 │   └── default/             # mash.msh (or payload.bin)
 ├── D4_sourmash/
 │   └── default/             # gtdb-reps-k31.zip + lineages.csv
+│                             # (optional gtdb-k31.rocksdb/ + .json sidecar)
 └── D5_gtdbtk/
     └── default -> /data/gtdbtk/release232   # symlink to external data
 ```
@@ -82,6 +83,8 @@ gside db setup --tier ani            # ANI panel (the default target)
 gside db setup --tier marker         # marker seed (bundled; normally already ready)
 gside db setup --tier mash           # RefSeq MinHash sketch
 gside db setup --tier sourmash       # GTDB gather database (~3.9GB)
+gside db setup --tier sourmash --index-format rocksdb  # + fast index (~12GB)
+gside db index -d sourmash --index-format rocksdb      # build from existing zip
 gside db setup --tier gtdbtk         # register D5_gtdbtk/default (external data)
 gside db setup --tier all            # ani + mash (excludes sourmash and gtdbtk)
 ```
@@ -95,6 +98,12 @@ error.
 `--tier all` installs `ani` + `mash` only. The sourmash GTDB database
 (~3.9GB) is never included in `all`; run `gside db setup --tier sourmash`
 separately to provision it.
+
+`scan -m sourmash` prefers `default/gtdb-k31.rocksdb/` and falls back to
+`default/gtdb-reps-k31.zip`; it never converts automatically. A rocksdb index
+is an optional derived artifact: the zip and `lineages.csv` remain required,
+and the build writes `gtdb-k31.rocksdb.json` (tree size + SHA256) so later
+scans skip the 12GB tree hash.
 
 `-t/--tier` is the legacy spelling; `-d/--db [LAYER:]default` is the
 preferred form. Both use the same layer vocabulary.

@@ -56,6 +56,10 @@ SOURMASH_LINEAGES_SHA256 = "98bceab27a50f08b2f777ca7bdfb57c88aabe5ce1fa54cfb103d
 SOURMASH_FARM_BASE = "https://farm.cse.ucdavis.edu/~ctbrown/sourmash-db/gtdb-rs226"
 SOURMASH_SIG_URL = f"{SOURMASH_FARM_BASE}/gtdb-rs226-reps.k31.sig.zip"
 SOURMASH_LINEAGES_URL = f"{SOURMASH_FARM_BASE}/gtdb-rs226-reps.lineages.csv"
+SOURMASH_ZIP_NAME = "gtdb-reps-k31.zip"
+SOURMASH_ROCKSDB_NAME = "gtdb-k31.rocksdb"
+SOURMASH_ROCKSDB_SIDECAR = "gtdb-k31.rocksdb.json"
+_SOURMASH_INDEX_FORMATS = ("zip", "rocksdb")
 _TIERS: dict[str, dict[str, Any]] = {
     "marker": {
         "description": "Marker rules + sequences (bundled)",
@@ -147,7 +151,16 @@ _COMPONENTS: dict[str, tuple[str, str, list[list[tuple[str, Callable[[Path], boo
     "sourmash": (
         "sourmash",
         "D4_sourmash",
-        [[("default/gtdb-reps-k31.zip", Path.exists), ("default/lineages.csv", Path.exists)]],
+        [
+            [
+                ("default/gtdb-k31.rocksdb", Path.is_dir),
+                ("default/lineages.csv", Path.exists),
+            ],
+            [
+                ("default/gtdb-reps-k31.zip", Path.exists),
+                ("default/lineages.csv", Path.exists),
+            ],
+        ],
     ),
     # GTDB-Tk entries point at external reference data; readiness is decided
     # by the D5 layout validator instead of fixed files.
@@ -247,11 +260,18 @@ def _canonical_tier(tier: str) -> str:
     return _LEGACY_TIER_NAMES.get(name, name)
 
 
-def db_setup(tier: str = "ani", source: str = "") -> dict[str, str]:
+def db_setup(tier: str = "ani", source: str = "", index_format: str = "zip") -> dict[str, str]:
     """Install/register one layer's default database (legacy tier names normalize)."""
     tier = _canonical_tier(tier)
     if tier not in _TIERS:
         raise ValueError(f"unknown layer {tier!r}; expected one of {sorted(_TIERS)}")
+    if index_format not in _SOURMASH_INDEX_FORMATS:
+        raise ValueError(
+            f"unknown index format {index_format!r}; expected"
+            f" one of {list(_SOURMASH_INDEX_FORMATS)}"
+        )
+    if index_format == "rocksdb" and tier != "sourmash":
+        raise ValueError("--index-format rocksdb is only available for sourmash")
 
     # Installers are resolved by name at call time on purpose: tests monkeypatch
     # the module-level downloaders, so they must not be captured in a table.
@@ -270,10 +290,114 @@ def db_setup(tier: str = "ani", source: str = "") -> dict[str, str]:
     if tier in ("mash", "all"):
         results["mash"] = _setup_component("mash", _download_mash_zenodo, source)
     if tier == "sourmash":
-        results["sourmash"] = _setup_component("sourmash", _download_sourmash_farm, source)
+        results["sourmash"] = _setup_sourmash(source, index_format)
     if tier == "gtdbtk":
         results["gtdbtk"] = _setup_gtdbtk(source)
     return results
+
+
+def _sourmash_default_dir() -> Path:
+    return SPECIES_DB_DIR / "D4_sourmash" / "default"
+
+
+def _sourmash_zip_ready(default_dir: Path) -> bool:
+    return (default_dir / SOURMASH_ZIP_NAME).is_file() and (default_dir / "lineages.csv").is_file()
+
+
+def _setup_sourmash(source: str, index_format: str) -> str:
+    """Install the sourmash layer, optionally building its rocksdb index."""
+    default_dir = _sourmash_default_dir()
+    messages: list[str] = []
+    if not _sourmash_zip_ready(default_dir) and not _component_ready("sourmash"):
+        if source:
+            message = _copy_from_source(source, "D4_sourmash")
+        else:
+            message = _setup_component("sourmash", _download_sourmash_farm, "")
+        if _is_setup_error(message):
+            return message
+        messages.append(message)
+    if index_format == "rocksdb":
+        build = _build_sourmash_rocksdb(default_dir)
+        if _is_setup_error(build):
+            return build
+        messages.append(build)
+    return "; ".join(messages) if messages else "already ready"
+
+
+def _write_rocksdb_sidecar(target: Path) -> tuple[int, str]:
+    """Write gseek's size+tree hash next to a rocksdb index."""
+    from gseek.provenance import directory_size, sha256_tree
+
+    size = directory_size(target)
+    digest = sha256_tree(target)
+    payload = {"size": size, "sha256": digest, "algorithm": "gseek.tree/1"}
+    target.with_name(f"{target.name}.json").write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    )
+    return size, digest
+
+
+def _build_sourmash_rocksdb(default_dir: Path, *, force: bool = False) -> str:
+    """Build ``gtdb-k31.rocksdb`` from the packaged signature zip."""
+    target = default_dir / SOURMASH_ROCKSDB_NAME
+    sidecar = default_dir / SOURMASH_ROCKSDB_SIDECAR
+    if target.is_dir() and not force:
+        if sidecar.is_file():
+            return "already ready (rocksdb)"
+        try:
+            _write_rocksdb_sidecar(target)
+        except Exception as exc:
+            return f"ERROR: rocksdb sidecar failed: {exc}"
+        return "rocksdb index already present (sidecar written)"
+    zip_path = default_dir / SOURMASH_ZIP_NAME
+    if not zip_path.is_file():
+        return (
+            f"ERROR: {zip_path} not found; run: gside db setup --tier sourmash"
+            " (downloads gtdb-reps-k31.zip first)"
+        )
+    sourmash = which("sourmash")
+    if not sourmash:
+        return "ERROR: sourmash not found (install sourmash>=4.9 or point GSIDE_PIXI_BIN)"
+    tmp = default_dir / f".{SOURMASH_ROCKSDB_NAME}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    print("  building sourmash rocksdb index (this can take several minutes)...")
+    try:
+        proc = subprocess.run(
+            [sourmash, "index", "-F", "rocksdb", "-k", "31", str(tmp), str(zip_path)],
+            timeout=_DOWNLOAD_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return f"ERROR: sourmash index failed: {exc}"
+    if proc.returncode != 0:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return f"ERROR: sourmash index failed (exit {proc.returncode})"
+    if target.exists():
+        shutil.rmtree(target)
+    tmp.rename(target)
+    try:
+        _write_rocksdb_sidecar(target)
+    except Exception as exc:
+        return f"ERROR: rocksdb built but sidecar failed: {exc}"
+    return "built rocksdb index from gtdb-reps-k31.zip"
+
+
+def db_index(
+    tier: str = "sourmash", index_format: str = "rocksdb", *, force: bool = False
+) -> dict[str, str]:
+    """Build an auxiliary index for an existing database."""
+    tier = _canonical_tier(tier)
+    if index_format not in _SOURMASH_INDEX_FORMATS:
+        raise ValueError(
+            f"unknown index format {index_format!r}; expected"
+            f" one of {list(_SOURMASH_INDEX_FORMATS)}"
+        )
+    if index_format != "rocksdb":
+        raise ValueError("db index currently supports only: rocksdb")
+    if tier != "sourmash":
+        raise ValueError("db index currently supports only: sourmash")
+    return {"sourmash": _build_sourmash_rocksdb(_sourmash_default_dir(), force=force)}
 
 
 def _setup_component(component: str, install: Callable[[Path], str], source: str = "") -> str:
@@ -796,6 +920,7 @@ def run_db_command(args: list[str]) -> int:
     if sub == "setup":
         tier = "ani"
         source = ""
+        index_format = "zip"
         i = 1
         while i < len(args):
             if args[i] == "--tier" and i + 1 < len(args):
@@ -804,9 +929,36 @@ def run_db_command(args: list[str]) -> int:
             elif args[i] == "--source" and i + 1 < len(args):
                 source = args[i + 1]
                 i += 2
+            elif args[i] == "--index-format" and i + 1 < len(args):
+                index_format = args[i + 1]
+                i += 2
             else:
                 i += 1
-        results = db_setup(tier, source)
+        results = db_setup(tier, source, index_format)
+        has_error = False
+        for name, msg in results.items():
+            print(f"  {name}: {msg}")
+            if _is_setup_error(msg):
+                has_error = True
+        return 1 if has_error else 0
+    elif sub == "index":
+        tier = "sourmash"
+        index_format = "rocksdb"
+        force = False
+        i = 1
+        while i < len(args):
+            if args[i] in ("--tier", "--db") and i + 1 < len(args):
+                tier = args[i + 1]
+                i += 2
+            elif args[i] == "--index-format" and i + 1 < len(args):
+                index_format = args[i + 1]
+                i += 2
+            elif args[i] == "--force":
+                force = True
+                i += 1
+            else:
+                i += 1
+        results = db_index(tier, index_format, force=force)
         has_error = False
         for name, msg in results.items():
             print(f"  {name}: {msg}")
@@ -817,7 +969,7 @@ def run_db_command(args: list[str]) -> int:
         _print_tiers()
         return 0
     else:
-        print(f"unknown subcommand: {sub} (status|setup|list)")
+        print(f"unknown subcommand: {sub} (status|setup|index|list)")
         return 1
 
 

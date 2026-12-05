@@ -141,6 +141,7 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 |---|---|---|
 | `-t`，`--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
 | `-s`，`--source` | — | 从本地已有数据库目录复制（gtdbtk 注册软链接） |
+| `-F`，`--index-format` | `zip` | sourmash 存储：`zip`（签名 zip）或 `rocksdb`（构建快速索引） |
 | `-f`，`--format` | `text` | `text` / `json`（json 把进度写到 stderr） |
 
 - `marker` 随包分发（通常已就绪）
@@ -154,9 +155,35 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 gside db setup --tier ani
 gside db setup --tier all
 gside db setup --tier sourmash
+gside db setup --tier sourmash --index-format rocksdb   # 下载后构建快速索引
 gside db setup --tier gtdbtk --source /data/gtdbtk/release232
 gside db setup --tier ani --source /path/to/existing/data/db
 ```
+
+### index
+
+为已安装的数据库构建辅助索引。目前只支持 sourmash GTDB 签名。
+`db setup -d sourmash --index-format rocksdb` 会先下载再构建；`db index`
+直接使用已有的 `gtdb-reps-k31.zip`，不访问网络。
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `-d`，`--db` | `sourmash` | 要建索引的库（目前仅 `sourmash`） |
+| `-F`，`--index-format` | `rocksdb` | 要构建的索引格式 |
+| `--force` | 关 | 重建已有索引 |
+| `-f`，`--format` | `text` | `text` / `json` |
+
+```bash
+gside db index -d sourmash --index-format rocksdb
+gside db index -d sourmash --index-format rocksdb --force
+gside db index -d sourmash -f json
+```
+
+`-f/--format` 仍是输出格式；存储格式请用 `-F/--index-format`。
+`scan -m sourmash` 会优先使用 `gtdb-k31.rocksdb/`，不存在时回退到
+`gtdb-reps-k31.zip`；不会自动转换。rocksdb 构建同时写入 `<db>.json` sidecar
+（目录大小 + SHA256），后续 scan 不再重新哈希 12GB。替换索引后请用
+`--force` 重建 sidecar。
 
 ## gside validate
 

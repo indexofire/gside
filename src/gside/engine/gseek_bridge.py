@@ -12,6 +12,7 @@ from __future__ import annotations
 import functools
 import importlib
 import importlib.util
+import json
 import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -69,8 +70,37 @@ def _resolver() -> Any:
 _REFERENCE_DIGESTS: dict[str, tuple[int, str]] = {}
 
 
+def _sidecar_digest(path: Path, resolved: Path, actual_size: int) -> tuple[int, str] | None:
+    """Read a ``<name>.json`` size+sha256 sidecar when it still matches.
+
+    Check both the caller's path and the resolved target so a rocksdb symlink
+    can keep its sidecar next to the link or next to the index itself.
+    """
+    for base in (path, resolved):
+        sidecar = base.with_name(f"{base.name}.json")
+        if not sidecar.is_file():
+            continue
+        try:
+            payload = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        size = payload.get("size") if isinstance(payload, dict) else None
+        digest = payload.get("sha256") if isinstance(payload, dict) else None
+        if not isinstance(size, int) or size < 0:
+            continue
+        if not isinstance(digest, str) or len(digest) != 64:
+            continue
+        if actual_size == size:
+            return size, digest
+    return None
+
+
 def _reference_digest(path: Path) -> tuple[int, str]:
-    """Return (size, sha256) for an external reference, cached per process."""
+    """Return (size, sha256) for an external reference, cached per process.
+
+    A ``<reference>.json`` sidecar written by ``gside db index`` lets rocksdb
+    databases skip the multi-second tree hash; gseek still validates the size.
+    """
     provenance = importlib.import_module("gseek.provenance")
     directory_size = provenance.directory_size
     sha256_file = provenance.sha256_file
@@ -82,7 +112,10 @@ def _reference_digest(path: Path) -> tuple[int, str]:
     if cached is not None:
         return cached
     if resolved.is_dir():
-        value = (directory_size(resolved), sha256_tree(resolved))
+        actual_size = directory_size(resolved)
+        value = _sidecar_digest(path, resolved, actual_size)
+        if value is None:
+            value = (actual_size, sha256_tree(resolved))
     else:
         value = (resolved.stat().st_size, sha256_file(resolved))
     _REFERENCE_DIGESTS[key] = value

@@ -48,6 +48,7 @@ data/db/
 │   └── <name>/              # 你的命名 ANI 库
 ├── D3_mash/                 # mash 层（default/mash.msh；<name>/ 放更多）
 ├── D4_sourmash/             # sourmash 层（default/；<name>/ 放更多）
+│                             # zip + lineages.csv，可选 rocksdb 索引
 └── D5_gtdbtk/               # GTDB-Tk 层（default -> 外部数据；<name>/ 放更多）
 ```
 
@@ -237,4 +238,6 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
 - 自定义库不参与 `db setup` / `db status`；`db list` 会列出命名库，
   `db validate` 校验 marker 布局。
 - 自定义库直接使用其 `markers.fasta` 进行比对。
+- sourmash 库接受 `gtdb-reps-k31.zip` 或 `gtdb-k31.rocksdb/`（另需
+  `lineages.csv`）；`scan` 优先 rocksdb，且不会自动转换。
 - marker rules 不能改变算法行为，只负责从 gene 命中里选择物种。

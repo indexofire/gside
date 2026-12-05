@@ -101,8 +101,6 @@ def _layout_requirements(mode: str) -> tuple[tuple[str, ...], ...]:
         return (("panel.sketch/sketches.db",), ("panel.sketch",))
     if mode == "mash":
         return (("mash.msh",), ("payload.bin",))
-    if mode == "sourmash":
-        return (("gtdb-reps-k31.zip", "lineages.csv"),)
     raise ValueError(f"{mode} does not support named databases")
 
 
@@ -168,6 +166,11 @@ def layout_valid(mode: str, path: Path) -> bool:
         return True
     if mode == "gtdbtk":
         return gtdbtk_data_dir(path) is not None
+    if mode == "sourmash":
+        lineages = (path / "lineages.csv").is_file()
+        rocksdb = (path / "gtdb-k31.rocksdb").is_dir()
+        signature_zip = (path / "gtdb-reps-k31.zip").is_file()
+        return lineages and (rocksdb or signature_zip)
     groups = _layout_requirements(mode)
     return any(all((path / rel).exists() for rel in group) for group in groups)
 

@@ -303,3 +303,15 @@ class TestRegistryEdges:
         (data / "markers").mkdir()
         (entry / "metadata.yaml").write_text("data_path: data\n")
         assert layout_valid("gtdbtk", entry) is True
+
+
+def test_sourmash_layout_accepts_rocksdb_directory(tmp_path):
+    (tmp_path / "gtdb-k31.rocksdb").mkdir()
+    (tmp_path / "lineages.csv").write_text("a,b\n")
+    assert layout_valid("sourmash", tmp_path) is True
+
+
+def test_sourmash_layout_rejects_rocksdb_file(tmp_path):
+    (tmp_path / "gtdb-k31.rocksdb").write_bytes(b"not-a-directory")
+    (tmp_path / "lineages.csv").write_text("a,b\n")
+    assert layout_valid("sourmash", tmp_path) is False

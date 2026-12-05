@@ -154,6 +154,7 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 |--------|---------|-------------|
 | `-t`, `--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
 | `-s`, `--source` | — | Copy an existing local database directory (gtdbtk registers a symlink) |
+| `-F`, `--index-format` | `zip` | Sourmash storage: `zip` (signature zip) or `rocksdb` (build the fast index) |
 | `-f`, `--format` | `text` | `text` / `json` (json routes progress to stderr) |
 
 - `marker` ships with the package and is normally already ready.
@@ -167,9 +168,36 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 gside db setup --tier ani
 gside db setup --tier all
 gside db setup --tier sourmash
+gside db setup --tier sourmash --index-format rocksdb   # download + build the fast index
 gside db setup --tier gtdbtk --source /data/gtdbtk/release232
 gside db setup --tier ani --source /path/to/existing/data/db
 ```
+
+### index
+
+Build an auxiliary index for an installed database. Currently only the
+sourmash GTDB signatures are supported. `db setup -d sourmash
+--index-format rocksdb` downloads first and then builds; `db index` builds
+from an existing `gtdb-reps-k31.zip` without touching the network.
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `-d`, `--db` | `sourmash` | Database to index (only `sourmash` today) |
+| `-F`, `--index-format` | `rocksdb` | Index format to build |
+| `--force` | off | Rebuild an existing index |
+| `-f`, `--format` | `text` | `text` / `json` |
+
+```bash
+gside db index -d sourmash --index-format rocksdb
+gside db index -d sourmash --index-format rocksdb --force
+gside db index -d sourmash -f json
+```
+
+`-f/--format` remains the output format; use `-F/--index-format` for storage.
+`scan -m sourmash` prefers `gtdb-k31.rocksdb/` when present and falls back to
+`gtdb-reps-k31.zip`; it never converts automatically. The rocksdb build writes
+a `<db>.json` sidecar with its tree size and SHA256 so a later scan does not
+re-hash 12GB. Rebuild the sidecar with `--force` after replacing the index.
 
 ## gside validate
 

@@ -28,7 +28,7 @@ PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_runt
 | Marker BLAST | `gseek.align(backend="blast", target=markers.fasta)` | `task="blastn"`、`word_size=20`、启用 dust；索引由 gseek 构建/复用 |
 | FASTQ marker screening | `gseek.align(backend="minimap2"|"bwa-mem2"|"bowtie2")` | 每个样本一次调用（双端一起），再做逐基因聚合 |
 | mash（组装/reads） | `gseek.distance(backend="mash", external_reference=True)` | 外部 `mash.msh`；reads 使用 gside 的 `-m 2 -r` sketch 参数 |
-| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | 每个 query 文件一次；`threshold_bp=50000` |
+| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | 每个 query 文件一次；`threshold_bp=50000`；优先 rocksdb 索引，其次签名 zip |
 | ani（skani） | `gseek.distance(backend="skani", external_reference=True)` | 外部预构建 sketch DB 目录 |
 
 gside 保留原有的结果语义：
@@ -45,6 +45,12 @@ gside 保留原有的结果语义：
 
 桥接层位于 `src/gside/engine/gseek_bridge.py`；共享结果类型位于
 `src/gside/engine/types.py`。
+
+sourmash zip 每次 query 都要对 143k 个签名做 prefetch（参考 GTDB rs226 约
+210s）。若 zip 旁存在 `gtdb-k31.rocksdb/`，gside 会自动优先使用，并把预计算的
+`gtdb-k31.rocksdb.json`（目录大小 + SHA256）传给 gseek，使新的 CLI 进程跳过
+12GB tree hash。索引必须显式构建：
+`gside db index -d sourmash --index-format rocksdb`；`scan` 不会自动转换 zip。
 
 ## 自定义 marker 数据库
 

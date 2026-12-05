@@ -187,6 +187,13 @@ trigger it.
 The result also exposes `ani` and a per-match `gather_partition`
 (`species`, `f_unique_weighted`, `ani`).
 
+### Batch performance
+
+The signature zip costs a full prefetch scan per query. Build the optional
+rocksdb index once (`gside db index -d sourmash --index-format rocksdb`); scan
+auto-detects `gtdb-k31.rocksdb/` and skips the 12GB tree hash via its JSON
+sidecar. The zip is not modified or replaced.
+
 ### Use Cases
 
 - Alignment with GTDB taxonomy

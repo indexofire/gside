@@ -175,3 +175,11 @@ class TestSetupEdges:
         assert db._check_gtdbtk() is False
         _gtdbtk_db(root)
         assert db._check_gtdbtk() is True
+
+
+def test_sourmash_rocksdb_layout_is_ready(root):
+    default = root / "D4_sourmash" / "default"
+    (default / "gtdb-k31.rocksdb").mkdir(parents=True)
+    (default / "lineages.csv").write_text("a,b\n")
+    assert db._check_sourmash() is True
+    assert layout_valid("sourmash", default) is True

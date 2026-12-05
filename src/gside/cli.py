@@ -593,6 +593,14 @@ def db_status_cmd(output_format: str) -> None:
     help="Copy from an existing local database directory.",
 )
 @click.option(
+    "-F",
+    "--index-format",
+    type=click.Choice(["zip", "rocksdb"]),
+    default="zip",
+    show_default=True,
+    help="Sourmash storage: signature zip (default) or a built rocksdb index.",
+)
+@click.option(
     "-f",
     "--format",
     "output_format",
@@ -605,6 +613,7 @@ def db_setup_cmd(
     tier: str | None,
     db_selection: str | None,
     source: str,
+    index_format: str,
     output_format: str,
 ) -> None:
     """Install or update the default database of a mode (its tier)."""
@@ -613,13 +622,15 @@ def db_setup_cmd(
     resolved = _resolve_setup_target(tier, db_selection)
     if isinstance(resolved, click.UsageError):
         raise resolved
+    if index_format == "rocksdb" and resolved != "sourmash":
+        raise click.UsageError("--index-format rocksdb is only available for -d sourmash")
     if output_format == "json":
         with contextlib.redirect_stdout(sys.stderr):
-            results = db_setup(resolved, source)
+            results = db_setup(resolved, source, index_format)
         print(json.dumps(results, indent=2, ensure_ascii=False))
         sys.exit(1 if any(_is_setup_error(str(msg)) for msg in results.values()) else 0)
 
-    args = ["setup", "--tier", resolved]
+    args = ["setup", "--tier", resolved, "--index-format", index_format]
     if source:
         args += ["--source", source]
     sys.exit(run_db_command(args))
@@ -660,6 +671,57 @@ def _resolve_setup_target(tier: str | None, db_selection: str | None) -> str | c
             )
         return mapped
     return tier if tier is not None else "ani"
+
+
+@db_group.command("index", context_settings=HELP_SETTINGS)
+@click.option(
+    "-d",
+    "--db",
+    "db_selection",
+    default="sourmash",
+    show_default=True,
+    metavar="[LAYER:]default",
+    help="Database to index; currently only sourmash is supported.",
+)
+@click.option(
+    "-F",
+    "--index-format",
+    type=click.Choice(["rocksdb"]),
+    default="rocksdb",
+    show_default=True,
+    help="Auxiliary index format to build.",
+)
+@click.option("--force", is_flag=True, help="Rebuild an existing index.")
+@click.option(
+    "-f",
+    "--format",
+    "output_format",
+    type=click.Choice(["text", "json"]),
+    default="text",
+    show_default=True,
+    help="Output format.",
+)
+def db_index_cmd(db_selection: str, index_format: str, force: bool, output_format: str) -> None:
+    """Build an auxiliary index (for example sourmash rocksdb)."""
+    from .db import _is_setup_error, db_index
+
+    resolved = _resolve_setup_target(None, db_selection)
+    if isinstance(resolved, click.UsageError):
+        raise resolved
+    try:
+        if output_format == "json":
+            with contextlib.redirect_stdout(sys.stderr):
+                results = db_index(resolved, index_format, force=force)
+        else:
+            results = db_index(resolved, index_format, force=force)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    if output_format == "json":
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+        sys.exit(1 if any(_is_setup_error(str(msg)) for msg in results.values()) else 0)
+    for name, message in results.items():
+        print(f"  {name}: {message}")
+    sys.exit(1 if any(_is_setup_error(str(msg)) for msg in results.values()) else 0)
 
 
 @db_group.command("list", context_settings=HELP_SETTINGS)

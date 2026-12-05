@@ -30,7 +30,7 @@ PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_runt
 | Marker BLAST | `gseek.align(backend="blast", target=markers.fasta)` | `task="blastn"`, `word_size=20`, dust on; gseek builds/reuses the index |
 | FASTQ marker screening | `gseek.align(backend="minimap2"|"bwa-mem2"|"bowtie2")` | one invocation per sample (both mates together), then per-gene aggregation |
 | mash (assembly/reads) | `gseek.distance(backend="mash", external_reference=True)` | external `mash.msh`; reads use gside's `-m 2 -r` sketch flags |
-| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | one run per query file; `threshold_bp=50000` |
+| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | one run per query file; `threshold_bp=50000`; auto-prefers a rocksdb index, then the signature zip |
 | ani (skani) | `gseek.distance(backend="skani", external_reference=True)` | external pre-built sketch DB directory |
 
 gside preserves its historical result semantics:
@@ -47,6 +47,14 @@ gside preserves its historical result semantics:
 
 The bridge lives in `src/gside/engine/gseek_bridge.py`; the small shared result
 types are in `src/gside/engine/types.py`.
+
+Sourmash zip databases are scanned with a per-query prefetch over all 143k
+signatures (~210s in the reference GTDB rs226 build). A rocksdb index is
+detected as `gtdb-k31.rocksdb/` next to the zip; gside passes its precomputed
+`gtdb-k31.rocksdb.json` size/SHA256 to gseek so a fresh CLI process skips the
+12GB tree hash. Build the index explicitly with
+`gside db index -d sourmash --index-format rocksdb`; `scan` never converts a
+zip automatically.
 
 ## Custom marker databases
 

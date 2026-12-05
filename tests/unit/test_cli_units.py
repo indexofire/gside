@@ -248,7 +248,9 @@ class TestDbCommands:
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch").mkdir(parents=True)
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch" / "sketches.db").write_bytes(b"x")
         assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 0
-        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source: {"x": "ERROR: boom"})
+        monkeypatch.setattr(
+            dbmod, "db_setup", lambda tier, source="", index_format="zip": {"x": "ERROR: boom"}
+        )
         assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 1
 
 
@@ -462,7 +464,9 @@ class TestDbSetupShortFlags:
         seen = {}
         monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", tmp_path / "db")
         monkeypatch.setattr(
-            dbmod, "db_setup", lambda tier, source="": seen.update(tier=tier, source=source) or {}
+            dbmod,
+            "db_setup",
+            lambda tier, source="", index_format="zip": seen.update(tier=tier, source=source) or {},
         )
         result = CliRunner().invoke(main, ["db", "setup", "-t", "mash", "-s", str(tmp_path)])
         assert result.exit_code == 0
@@ -550,7 +554,7 @@ class TestDbSetupJsonFormat:
     def test_json_mode_stdout_purity(self, monkeypatch):
         import gside.db as dbmod
 
-        def fake_setup(tier, source=""):
+        def fake_setup(tier, source="", index_format="zip"):
             print("  downloading fake tier...")
             return {"D2_ani": "downloaded (fake)"}
 
@@ -564,7 +568,9 @@ class TestDbSetupJsonFormat:
     def test_json_mode_error_still_exits_one(self, monkeypatch):
         import gside.db as dbmod
 
-        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": {"D2_ani": "ERROR: boom"})
+        monkeypatch.setattr(
+            dbmod, "db_setup", lambda tier, source="", index_format="zip": {"D2_ani": "ERROR: boom"}
+        )
         result = CliRunner().invoke(main, ["db", "setup", "-d", "ani", "-f", "json"])
         assert result.exit_code == 1
         assert json.loads(result.stdout) == {"D2_ani": "ERROR: boom"}
@@ -991,7 +997,9 @@ class TestAutoSetup:
         monkeypatch.setattr(
             dbmod,
             "db_setup",
-            lambda tier, source="": print(f"downloading {tier}...") or {"x": "ok"},
+            lambda tier, source="", index_format="zip": (
+                print(f"downloading {tier}...") or {"x": "ok"}
+            ),
         )
         assert _run_species(["q.fna"], "sourmash", None, auto_setup=True) == 0
         captured = capsys.readouterr()
@@ -1384,7 +1392,11 @@ class TestDbSetupTargetResolution:
         seen: dict[str, str] = {}
         import gside.db as dbmod
 
-        monkeypatch.setattr(dbmod, "db_setup", lambda tier, source="": seen.update(tier=tier) or {})
+        monkeypatch.setattr(
+            dbmod,
+            "db_setup",
+            lambda tier, source="", index_format="zip": seen.update(tier=tier) or {},
+        )
         result = CliRunner().invoke(main, ["db", "setup", "-d", "marker"])
         assert result.exit_code == 0, result.output
         assert seen["tier"] == "marker"
@@ -1482,3 +1494,86 @@ class TestVerdictSemantics:
         assert verdict["scope"] == "species"
         assert verdict["alternatives"] == []
         assert verdict["ambiguity_reason"] is None
+
+
+class TestDbIndexCommand:
+    def test_index_passes_flags(self, monkeypatch):
+        import gside.db as dbmod
+
+        seen = {}
+
+        def fake_index(tier, index_format, *, force=False):
+            seen.update(tier=tier, index_format=index_format, force=force)
+            return {"sourmash": "built!"}
+
+        monkeypatch.setattr(dbmod, "db_index", fake_index)
+        result = CliRunner().invoke(
+            main,
+            ["db", "index", "-d", "sourmash", "--index-format", "rocksdb", "--force"],
+        )
+        assert result.exit_code == 0
+        assert seen == {"tier": "sourmash", "index_format": "rocksdb", "force": True}
+        assert "built!" in result.output
+
+    def test_index_json_error_exits_one(self, monkeypatch):
+        import gside.db as dbmod
+
+        monkeypatch.setattr(
+            dbmod, "db_index", lambda tier, index_format, *, force=False: {"x": "ERROR: boom"}
+        )
+        result = CliRunner().invoke(main, ["db", "index", "-f", "json"])
+        assert result.exit_code == 1
+        assert json.loads(result.output) == {"x": "ERROR: boom"}
+
+    def test_index_json_routes_progress_to_stderr(self, monkeypatch):
+        import gside.db as dbmod
+
+        def fake(tier, index_format, *, force=False):
+            print("building...")
+            return {"sourmash": "built!"}
+
+        monkeypatch.setattr(dbmod, "db_index", fake)
+        result = CliRunner().invoke(main, ["db", "index", "-f", "json"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == {"sourmash": "built!"}
+        assert "building..." in result.stderr
+
+    def test_setup_forwards_index_format(self, monkeypatch):
+        import gside.db as dbmod
+
+        seen = {}
+        monkeypatch.setattr(
+            dbmod,
+            "db_setup",
+            lambda tier, source="", index_format="zip": (
+                seen.update(tier=tier, index_format=index_format) or {"sourmash": "built!"}
+            ),
+        )
+        result = CliRunner().invoke(
+            main, ["db", "setup", "-d", "sourmash", "--index-format", "rocksdb"]
+        )
+        assert result.exit_code == 0
+        assert seen == {"tier": "sourmash", "index_format": "rocksdb"}
+
+    def test_setup_rejects_rocksdb_for_non_sourmash(self):
+        result = CliRunner().invoke(main, ["db", "setup", "-d", "ani", "--index-format", "rocksdb"])
+        assert result.exit_code == 2
+        assert "only available for -d sourmash" in result.output
+
+
+class TestDbIndexErrors:
+    def test_default_is_ambiguous(self):
+        result = CliRunner().invoke(main, ["db", "index", "-d", "default"])
+        assert result.exit_code == 2
+        assert "ambiguous" in result.output
+
+    def test_value_error_is_usage_error(self, monkeypatch):
+        import gside.db as dbmod
+
+        def boom(tier, index_format, *, force=False):
+            raise ValueError("db index currently supports only: sourmash")
+
+        monkeypatch.setattr(dbmod, "db_index", boom)
+        result = CliRunner().invoke(main, ["db", "index", "-d", "sourmash"])
+        assert result.exit_code == 2
+        assert "supports only" in result.output

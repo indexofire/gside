@@ -14,7 +14,7 @@ gside 的参考数据库按五个**层**（D1–D5）组织。层名、扫描模
 | **marker** | `D1_marker` | `markers.fasta` + `marker_rules.yaml` | ~1MB | 靶基因鉴定（L1） |
 | **ani** | `D2_ani` | 参考面板 + skani sketch | ~130MB sketch / ~1GB 基因组 | 组装 ANI（L2） |
 | **mash** | `D3_mash` | RefSeq MinHash sketch | ~179MB | MinHash 距离（L2） |
-| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages | ~3.9GB | gather 分类（L2） |
+| **sourmash** | `D4_sourmash` | GTDB reps k=31 + lineages；可选 rocksdb 索引 | ~3.9GB zip / ~12GB rocksdb | gather 分类（L2） |
 | **gtdbtk** | `D5_gtdbtk` | 指向外部 GTDB-Tk 数据的指针 | ~98GB（外部） | 系统发育 placement（L3） |
 | **all** | — | 便捷组：`ani` + `mash` | ~310MB | 仅 sketch 下载；不含 `sourmash` 和 `gtdbtk` |
 
@@ -33,6 +33,7 @@ data/db/
 │   └── default/             # mash.msh（或 payload.bin）
 ├── D4_sourmash/
 │   └── default/             # gtdb-reps-k31.zip + lineages.csv
+│                             # （可选 gtdb-k31.rocksdb/ + .json sidecar）
 └── D5_gtdbtk/
     └── default -> /data/gtdbtk/release232   # 指向外部数据的软链接
 ```
@@ -78,6 +79,8 @@ gside db setup --tier ani            # ANI 面板（默认目标）
 gside db setup --tier marker         # marker 种子（随包，通常已就绪）
 gside db setup --tier mash           # RefSeq MinHash sketch
 gside db setup --tier sourmash       # GTDB gather 数据库（约 3.9GB）
+gside db setup --tier sourmash --index-format rocksdb  # 额外构建快速索引（约 12GB）
+gside db index -d sourmash --index-format rocksdb      # 从已有 zip 构建
 gside db setup --tier gtdbtk         # 注册 D5_gtdbtk/default（外部数据）
 gside db setup --tier all            # ani + mash（不含 sourmash / gtdbtk）
 ```
@@ -88,6 +91,11 @@ Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码�
 
 `--tier all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
 `all` 中，需要单独执行 `gside db setup --tier sourmash`。
+
+`scan -m sourmash` 优先使用 `default/gtdb-k31.rocksdb/`，不存在时回退到
+`default/gtdb-reps-k31.zip`；不会自动转换。rocksdb 是可选派生索引：zip 与
+`lineages.csv` 仍是必需项；构建会写入 `gtdb-k31.rocksdb.json`
+（目录大小 + SHA256），后续 scan 不再重新哈希 12GB。
 
 `-t/--tier` 是旧写法；推荐使用 `-d/--db [LAYER:]default`。两者使用同一套层
 词汇。

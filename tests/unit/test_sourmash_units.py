@@ -227,3 +227,39 @@ def test_gather_handles_multiple_files(tmp_path, monkeypatch):
 
 def test_confidence_falls_back_to_medium_fraction():
     assert sm._confidence(0.0, 0.8) is sm.Confidence.MEDIUM
+
+
+def test_gather_prefers_rocksdb_reference(tmp_path, monkeypatch):
+    _seed_db(tmp_path)
+    (tmp_path / "gtdb-k31.rocksdb").mkdir()
+    seen = {}
+
+    def fake_gather(files, db_zip):
+        seen["reference"] = db_zip
+        return _gather_rows(("GCF_A Vibrio parahaemolyticus", "0.9", "0.99"))
+
+    monkeypatch.setattr("gside.engine.gseek_bridge.sourmash_gather", fake_gather)
+    sm._gather_and_tax("q.fna", tmp_path)
+    assert seen["reference"] == tmp_path / "gtdb-k31.rocksdb"
+
+
+def test_gather_falls_back_to_zip_reference(tmp_path, monkeypatch):
+    _seed_db(tmp_path)
+    seen = {}
+    monkeypatch.setattr(
+        "gside.engine.gseek_bridge.sourmash_gather",
+        lambda files, db_zip: seen.update(reference=db_zip) or [],
+    )
+    sm._gather_and_tax("q.fna", tmp_path)
+    assert seen["reference"] == tmp_path / "gtdb-reps-k31.zip"
+
+
+def test_reference_helper_reports_both_formats(tmp_path):
+    with pytest.raises(RuntimeError, match="gtdb-k31.rocksdb"):
+        sm._sourmash_reference(tmp_path)
+
+
+def test_gather_requires_lineages_even_with_rocksdb(tmp_path, monkeypatch):
+    (tmp_path / "gtdb-k31.rocksdb").mkdir()
+    with pytest.raises(RuntimeError, match="lineages"):
+        sm._gather_and_tax("q.fna", tmp_path)

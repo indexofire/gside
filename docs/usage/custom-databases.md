@@ -48,6 +48,7 @@ data/db/
 │   └── <name>/              # your named ANI databases
 ├── D3_mash/                 # mash layer (default/mash.msh; <name>/ for more)
 ├── D4_sourmash/             # sourmash layer (default/; <name>/ for more)
+│                             # zip + lineages.csv, optional rocksdb index
 └── D5_gtdbtk/               # GTDB-Tk layer (default -> external data; <name>/ for more)
 ```
 
@@ -252,5 +253,7 @@ with `+` when several databases ran), so downstream JSON remains traceable.
 - Custom databases do not participate in `db setup` / `db status`; `db list`
   shows named databases, `db validate` checks marker layouts.
 - Custom databases are aligned from their `markers.fasta` directly.
+- Sourmash databases accept `gtdb-reps-k31.zip` or `gtdb-k31.rocksdb/` (plus
+  `lineages.csv`); `scan` prefers rocksdb and never converts automatically.
 - Marker rules cannot create new algorithm behavior; they only select species
   from gene hits.

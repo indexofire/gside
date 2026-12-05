@@ -43,19 +43,34 @@ def _confidence(ani: float, fuw: float) -> Confidence:
     return Confidence.LOW
 
 
+def _sourmash_reference(db_dir: Path) -> Path:
+    """Prefer a rocksdb index, then the signature zip."""
+    rocksdb = db_dir / "gtdb-k31.rocksdb"
+    if rocksdb.is_dir():
+        return rocksdb
+    db_zip = db_dir / "gtdb-reps-k31.zip"
+    if db_zip.is_file():
+        return db_zip
+    raise RuntimeError(
+        f"sourmash GTDB database not found in {db_dir}: expected gtdb-k31.rocksdb/"
+        " or gtdb-reps-k31.zip (run: gside db setup --tier sourmash); for a"
+        " faster index run: gside db index -d sourmash --index-format rocksdb"
+    )
+
+
 def _gather_and_tax(
     contigs: str | Path | Sequence[str | Path], db_dir: Path
 ) -> list[dict[str, Any]]:
     from gside.engine.gseek_bridge import sourmash_gather
 
-    db_zip = db_dir / "gtdb-reps-k31.zip"
+    reference = _sourmash_reference(db_dir)
     lineages = db_dir / "lineages.csv"
-    if not db_zip.exists() or not lineages.exists():
+    if not lineages.exists():
         raise RuntimeError(
-            f"sourmash GTDB database not found in {db_dir} (run: gside db setup --tier sourmash)"
+            f"sourmash lineages not found in {db_dir} (run: gside db setup --tier sourmash)"
         )
     files = [contigs] if isinstance(contigs, (str, Path)) else list(contigs)
-    rows = sourmash_gather(files, db_zip)
+    rows = sourmash_gather(files, reference)
 
     lineage_map = _lineage_map(lineages)
     out: list[dict[str, Any]] = []
