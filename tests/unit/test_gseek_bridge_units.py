@@ -148,10 +148,10 @@ def test_blast_hits_maps_gside_defaults_and_filters(monkeypatch):
     assert call["threads"] == 2
     assert call["resolver"] == "resolver"
     assert call["params"] == {
-        "task": "megablast",
+        "task": "blastn",
         "evalue": 1e-10,
         "max_targets": 500,
-        "word_size": 11,
+        "word_size": 20,
         "dust": True,
     }
 

@@ -82,7 +82,8 @@ the arbitrated winner in `species` and expose the competing labels in
 | `--marker-db` | option | — | Custom marker DB directory (`markers.fasta` + `marker_rules.yaml`); alias for `-d marker:PATH`; see [Custom databases](custom-databases.md) |
 | `-f`, `--format` | option | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`, `--output PATH` | option | stdout | Write the report to PATH; every format (json/tsv/csv/md) streams as samples complete |
-| `-t`, `--threads N` | option | `4` | Threads per tool invocation |
+| `-j`, `--jobs N` | option | `1` | Concurrent inputs; for multi-file marker/ani/mash runs it is auto-tuned to `cpu_count / threads` (cap 8; gseek mash cap 4) when omitted |
+| `-t`, `--threads N` | option | `4` | Threads per tool invocation; marker/ani/mash auto-use 8 for one input and 2 for batches when omitted |
 | `-n`, `--no-header` | option | off | Suppress the header row (tsv/csv/md) |
 | `-a`, `--auto-setup` | option | off | Install a missing database layer, then retry that method once |
 

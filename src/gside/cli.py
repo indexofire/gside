@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -353,6 +354,47 @@ def _resolve_db_selections(
     return {mode: [choice.path for choice in choices] for mode, choices in selections.items()}
 
 
+def _auto_tune_scan(
+    files: tuple[str, ...], mode: str | None, jobs: int, threads: int
+) -> tuple[int, int]:
+    """Pick marker/ani/mash batch defaults when the user did not set -j/-t.
+
+    Single input uses ``-t 8``; multi-file input uses ``-t 2`` and as many
+    jobs as the CPU budget allows (``jobs x threads ~= cpu_count``), capped at
+    8. gseek mash is capped at 4 jobs because it does not scale past that yet.
+    Other modes and explicit -j/-t values are untouched.
+    """
+    from click.core import ParameterSource
+
+    ctx = click.get_current_context(silent=True)
+
+    def explicit(name: str) -> bool:
+        if ctx is None:
+            return False
+        source = ctx.get_parameter_source(name)
+        return source is not None and source != ParameterSource.DEFAULT
+
+    normalized = "+".join(_split_modes(mode or "marker"))
+    if normalized not in {"marker", "ani", "mash"}:
+        return jobs, threads
+
+    if not explicit("threads"):
+        threads = 8 if len(files) == 1 else 2
+    if len(files) > 1 and not explicit("jobs"):
+        cpu = os.cpu_count() or 4
+        cap = 8
+        if normalized == "mash":
+            from gside.engine.gseek_bridge import engine_mode
+
+            try:
+                if engine_mode() != "legacy":
+                    cap = 4
+            except RuntimeError:
+                cap = 4
+        jobs = min(max(1, cpu // threads), cap, len(files))
+    return jobs, threads
+
+
 def _scan_options(*, modes: list[str]) -> Any:
     """Shared option set for ``scan`` and its compatibility alias."""
 
@@ -400,9 +442,14 @@ def _scan_options(*, modes: list[str]) -> Any:
                 type=click.IntRange(min=1),
                 default=1,
                 show_default=True,
-                help="Concurrent inputs (isolate batches).",
+                help=(
+                    "Concurrent inputs (isolate batches; auto-tuned for multi-file"
+                    " marker/ani/mash when omitted)."
+                ),
             ),
-            _threads_option("Threads per tool invocation."),
+            _threads_option(
+                "Threads per tool invocation (marker/ani/mash: 8 single, 2 batch when omitted)."
+            ),
             click.option(
                 "-n",
                 "--no-header",
@@ -449,6 +496,7 @@ def scan_cmd(
     D5_gtdbtk hold one subdirectory per database, ``default`` plus named
     ones). Metagenomic community profiling moved to the gmeta tool.
     """
+    jobs, threads = _auto_tune_scan(files, mode, jobs, threads)
     _scan_dispatch(
         files,
         mode,
@@ -480,6 +528,7 @@ def species_alias(
     auto_setup: bool,
 ) -> None:
     """Compatibility alias for ``gside scan`` (single organism)."""
+    jobs, threads = _auto_tune_scan(files, mode, jobs, threads)
     _scan_dispatch(
         files,
         mode,

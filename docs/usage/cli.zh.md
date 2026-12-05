@@ -76,7 +76,8 @@ gmeta 工具（`gmeta run` / `gmeta net build`）。
 | `--marker-db` | 选项 | — | 自定义 marker 库目录（`markers.fasta` + `marker_rules.yaml`），即 `-d marker:PATH` 别名；见[自定义数据库](custom-databases.md) |
 | `-f`，`--format` | 选项 | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`，`--output PATH` | 选项 | stdout | 报告写入 PATH；所有格式（json/tsv/csv/md）均随样本完成流式写入 |
-| `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数 |
+| `-j`，`--jobs N` | 选项 | `1` | 并发输入数；多文件 marker/ani/mash 未显式指定时按 `CPU 核数 / 线程数` 自动设置（上限 8；gseek mash 上限 4） |
+| `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数；marker/ani/mash 单样本自动 8、批量自动 2（未显式指定时） |
 | `-n`，`--no-header` | 选项 | 关 | 隐藏表头行（tsv/csv/md） |
 | `-a`，`--auto-setup` | 选项 | 关 | 自动安装缺失层并重试该方法一次 |
 

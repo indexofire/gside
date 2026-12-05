@@ -651,6 +651,56 @@ class TestStreamingOutput:
         assert len(persisted) == 2
 
 
+class TestAutoBatchTuning:
+    def test_single_sample_uses_eight_threads(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        result = CliRunner().invoke(main, ["scan", "x.fna", "-m", "marker"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (1, 8)
+
+    def test_multi_file_uses_two_threads_and_auto_jobs(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        files = [f"{i}.fna" for i in range(10)]
+        result = CliRunner().invoke(main, ["scan", *files, "-m", "marker"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (8, 2)
+
+    def test_gseek_mash_batch_caps_jobs_at_four(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+        monkeypatch.setattr("gside.engine.gseek_bridge.engine_mode", lambda: "gseek")
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        files = [f"{i}.fna" for i in range(20)]
+        result = CliRunner().invoke(main, ["scan", *files, "-m", "mash"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (4, 2)
+
+    def test_explicit_jobs_and_threads_are_honoured(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        result = CliRunner().invoke(main, ["scan", "x.fna", "-m", "marker", "-j", "3", "-t", "5"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (3, 5)
+
+    def test_auto_tune_outside_click_context(self):
+        assert cli._auto_tune_scan(("x.fna",), "marker", 1, 4) == (1, 8)
+
+    def test_gseek_mash_engine_probe_failure_caps_jobs(self, monkeypatch):
+        import gside.engine.gseek_bridge as gb
+
+        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+
+        def boom():
+            raise RuntimeError("gseek unavailable")
+
+        monkeypatch.setattr(gb, "engine_mode", boom)
+        files = tuple(f"{i}.fna" for i in range(20))
+        assert cli._auto_tune_scan(files, "mash", 1, 4) == (4, 2)
+
+
 class TestSpeciesParallelism:
     def test_jobs_and_threads_options_parse(self, monkeypatch):
         seen = {}

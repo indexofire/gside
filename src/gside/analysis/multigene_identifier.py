@@ -26,6 +26,8 @@ _MARKERS_FASTA = _DEFAULT_MARKER_DIR / "markers.fasta"
 _MARKER_RULES = _DEFAULT_MARKER_DIR / "marker_rules.yaml"
 _MARKER_METADATA = _DEFAULT_MARKER_DIR / "metadata.yaml"
 
+_MARKER_WORD_SIZE = 20
+
 _MIN_IDENTITY = 85.0
 _MIN_COVERAGE = 60.0
 _HIGH_CONF = 90.0
@@ -357,7 +359,7 @@ def _legacy_blast_hits(
         query=Path(contigs_fasta),
         db_path=db,
         evalue=1e-10,
-        word_size=11,
+        word_size=_MARKER_WORD_SIZE,
     )
 
 
@@ -378,7 +380,7 @@ def _blast_contigs(
             Path(contigs_fasta),
             markers_fasta,
             evalue=1e-10,
-            word_size=11,
+            word_size=_MARKER_WORD_SIZE,
             threads=threads,
         )
 

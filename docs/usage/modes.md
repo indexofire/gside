@@ -35,7 +35,7 @@ explicit combination (for example `-m marker+mash`).
 
 ### Principle
 
-**FASTA**: one BLAST scan of the contigs against the markers database
+The marker BLAST uses `-word_size 20` (validated on 764 genomes with no verdict/gene-set differences) and auto-tunes to `-t 8` for one input or `-t 2` with `-j` jobs for multi-file batches. **FASTA**: one BLAST scan of the contigs against the markers database
 (188 sequences). **FASTQ**: reads are mapped with minimap2 (`-x sr` for short
 reads, `-x map-ont` for long) and each gene's breadth is the union of the
 reference intervals covered by its primary alignments, divided by gene

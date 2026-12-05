@@ -12,6 +12,8 @@
 
 ### Changed
 
+- **Marker BLAST and batch tuning.** Marker BLAST now uses `-word_size 20` (validated on 764 genomes with zero verdict/gene-set differences versus 11) and batch inputs auto-tune concurrency: 8 threads for one input, 2 threads plus CPU-derived jobs for multi-file marker/ani/mash runs (cap 8; gseek mash capped at 4 until its batch scaling is fixed). Explicit `-j`/`-t` values are honoured.
+
 - **ANI panel rebuilt with skani 0.4.** `skani` is pinned to `0.4.*`, the
   pre-built panel is published as release `db-v0.2` (SHA256
   `fa6091bc…`, 292 genomes, `index.db2`/`sketches.db2` layout) and

@@ -201,14 +201,15 @@ def blast_hits(
     evalue: float = 1e-5,
     max_targets: int = 500,
     threads: int = 4,
-    word_size: int = 11,
+    word_size: int = 20,
     min_identity: float = 0.0,
     min_coverage: float = 0.0,
 ) -> list[Hit]:
     """Run gseek's BLAST adapter for the marker database.
 
-    ``task="megablast"`` and ``dust=True`` reproduce gside's historical
-    ``blastn`` default (BLAST+ defaults blastn to megablast with dust on).
+    ``task="blastn"`` with ``word_size=20`` was validated against the legacy
+    path on 764 genomes (0 verdict/gene-set differences); megablast's longer
+    default word size changed marker gene sets and is not used here.
     """
     gseek = _require_gseek()
     result = gseek.align(
@@ -216,7 +217,7 @@ def blast_hits(
         query=query,
         target=target_fasta,
         params={
-            "task": "megablast",
+            "task": "blastn",
             "evalue": evalue,
             "max_targets": max_targets,
             "word_size": word_size,

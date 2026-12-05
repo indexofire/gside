@@ -243,7 +243,7 @@ class TestBackendDelegation:
         assert query == Path("x.fna")
         assert str(db_path).endswith("markers_blastdb")
         assert kw["evalue"] == 1e-10
-        assert kw["word_size"] == 11
+        assert kw["word_size"] == 20
 
     def test_custom_marker_db_builds_its_own_blast_db(self, tmp_path, monkeypatch):
         from gside.engine.backends import blast as blast_mod

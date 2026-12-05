@@ -34,7 +34,7 @@ gside scan contigs.fna -m all                 # 全部基因组层
 
 ### 原理
 
-**FASTA**：对 contigs 执行一次 BLAST（vs markers 库，188 条序列）。
+marker BLAST 使用 `-word_size 20`（已在 764 株基因组上验证，verdict/gene-set 无差异）；单样本自动 `-t 8`，多文件批量自动 `-t 2` 并启用 `-j` 并发。**FASTA**：对 contigs 执行一次 BLAST（vs markers 库，188 条序列）。
 **FASTQ**：用 minimap2 比对读段（短读 `-x sr`，长读 `-x map-ont`），每个基因的
 breadth = 所有 primary 比对的参考区间并集 / 基因长度（与 gspec reads 模式相同的
 聚合算法）。随后把检出基因与 48 条组合规则匹配（数据驱动，`marker_rules.yaml`）。
