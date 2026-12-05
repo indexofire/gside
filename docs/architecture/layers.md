@@ -8,7 +8,7 @@ gside sits between standard bioinformatics tools and your workflows:
 ┌─────────────────────────────────────────────────────────┐
 │                                                         │
 │  gside (this tool)                                      │
-│  Species ID engine: marker rules + ANI backends +       │
+│  Species ID engine: marker rules + ANI methods +        │
 │  arbitration, exposed as one CLI with JSON output       │
 │                                                         │
 ├─────────────────────────────────────────────────────────┤
@@ -28,13 +28,11 @@ gside/
 │   ├── config.py           Runtime config (data dirs / binary discovery)
 │   ├── db.py               Database management (status/setup/list)
 │   ├── db_registry.py      Named per-layer database resolution (-d)
-│   ├── engine/             Alignment backends used by the analysis layer
-│   │   ├── _env.py         Binary discovery + checked subprocess execution
+│   ├── engine/             gseek-only alignment layer
+│   │   ├── gseek_bridge.py gseek.align / gseek.distance adapters
+│   │   ├── types.py        AniHit / KmerDistance rows
 │   │   ├── hits.py         Unified Hit dataclass (BLAST tabular)
-│   │   └── backends/
-│   │       ├── blast.py    blastn (marker layer)
-│   │       ├── skani.py    ANI search (ani layer)
-│   │       └── kmer.py     mash + sourmash backends
+│   │   └── _env.py         Binary discovery + checked subprocess (GTDB-Tk)
 │   └── analysis/
 │       ├── multigene_identifier.py   L1 target gene combination
 │       ├── ani_identifier.py         L2 ANI (ani/mash)
@@ -45,7 +43,7 @@ gside/
 │       └── _thresholds.py            Shared ANI confidence cutoffs
 ├── data/
 │   └── db/                 Per-layer directories (D1..D5)
-│       ├── D1_marker/      marker rules + fasta + BLAST db (tracked in git)
+│       ├── D1_marker/      marker rules + fasta (tracked in git)
 │       ├── D2_ani/         skani sketch + genomes (gitignored) + manifests/ (tracked recipe)
 │       ├── D3_mash/        mash sketch (gitignored)
 │       ├── D4_sourmash/    GTDB reps k=31 + lineages (via db setup)

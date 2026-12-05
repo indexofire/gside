@@ -1,16 +1,10 @@
-"""gseek bridge for gside's marker BLAST and FASTQ screening.
+"""gseek API bridge for every alignment/distance operation.
 
-``GSIDE_ENGINE`` selects the implementation:
-
-- ``gseek`` (default): use gseek's BLAST/minimap2 adapters.
-- ``legacy``: existing subprocess backends, kept for debugging.
-- ``shadow``: run both, log differences, return the legacy result.
-
-Marker BLAST/FASTQ screening, mash distances (assembly and reads), sourmash
-gather, and skani panel searches use gseek. gseek external references accept
-pre-built files and database directories (sourmash rocksdb, skani sketch DB).
-The bridge is imported unconditionally (it has no gseek import at module load),
-so ``legacy`` remains usable when gseek is not installed.
+gside uses gseek exclusively: marker BLAST and FASTQ screening go through
+``gseek.align``, while mash/sourmash/skani distances go through
+``gseek.distance``. gseek resolves and invokes the underlying tools
+(blastn, minimap2, bwa-mem2, bowtie2, mash, sourmash, skani); gside no longer
+has a subprocess fallback or a ``GSIDE_ENGINE`` switch.
 """
 
 from __future__ import annotations
@@ -18,37 +12,22 @@ from __future__ import annotations
 import functools
 import importlib
 import importlib.util
-import logging
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any
 
 from .hits import Hit
+from .types import AniHit, KmerDistance
 
-if TYPE_CHECKING:
-    from gseek.compat import Engine
-
-logger = logging.getLogger(__name__)
-
-_VALID_MODES = frozenset({"legacy", "gseek", "shadow"})
-
-#: Read aligners for marker screening. minimap2 has a gside legacy recipe;
-#: the other two are gseek-only backends (SAM, index built by gseek).
+#: Read aligners for marker screening (all run through gseek).
 SCREEN_ALIGNERS: tuple[str, ...] = ("minimap2", "bwa-mem2", "bowtie2")
 
 __all__ = [
     "SCREEN_ALIGNERS",
     "aggregate_screen",
     "blast_hits",
-    "engine",
-    "engine_mode",
     "gseek_available",
-    "log_blast_shadow",
-    "log_mash_shadow",
-    "log_skani_shadow",
-    "log_screen_shadow",
-    "log_sourmash_shadow",
     "mash_distance",
     "mash_distance_reads",
     "record_to_hit",
@@ -56,49 +35,6 @@ __all__ = [
     "skani_search",
     "sourmash_gather",
 ]
-
-
-T = TypeVar("T")
-
-
-class _LegacyMode:
-    value = "legacy"
-
-
-class _LegacyEngine:
-    """Debug-only subprocess engine; never imports gseek."""
-
-    mode = _LegacyMode()
-
-    def run(
-        self,
-        legacy: Callable[[], T],
-        gseek: Callable[[], T],
-        *,
-        compare: Callable[[T, T], bool] | None = None,
-    ) -> T:
-        return legacy()
-
-
-def engine() -> _LegacyEngine | Engine:
-    """Return the shared switch, importing gseek only for gseek/shadow modes."""
-    raw = os.environ.get("GSIDE_ENGINE", "gseek").strip().lower() or "gseek"
-    if raw not in _VALID_MODES:
-        raise RuntimeError(f"unknown GSIDE_ENGINE={raw!r}; expected one of {sorted(_VALID_MODES)}")
-    if raw == "legacy":
-        return _LegacyEngine()
-    try:
-        from gseek.compat import Engine
-    except ImportError as exc:
-        raise RuntimeError(
-            f"GSIDE_ENGINE={raw} requires the gseek package; install it with `pip install gseek`"
-        ) from exc
-    return Engine(raw, env_var="GSIDE_ENGINE", logger=logger)
-
-
-def engine_mode() -> str:
-    """Return the configured engine mode (``gseek`` by default)."""
-    return engine().mode.value
 
 
 def gseek_available() -> bool:
@@ -111,8 +47,7 @@ def _require_gseek() -> Any:
         return importlib.import_module("gseek")
     except ImportError as exc:  # pragma: no cover - depends on package install
         raise RuntimeError(
-            "gseek is required for the gseek/shadow engines; "
-            "install it with `pip install gseek` (or use GSIDE_ENGINE=legacy)"
+            "gseek is required for alignment; install it with `pip install gseek`"
         ) from exc
 
 
@@ -207,9 +142,9 @@ def blast_hits(
 ) -> list[Hit]:
     """Run gseek's BLAST adapter for the marker database.
 
-    ``task="blastn"`` with ``word_size=20`` was validated against the legacy
-    path on 764 genomes (0 verdict/gene-set differences); megablast's longer
-    default word size changed marker gene sets and is not used here.
+    ``task="blastn"`` with ``word_size=20`` was validated on 764 genomes
+    (zero verdict/gene-set differences versus 11). Megablast's longer default
+    word size changed marker gene sets and is not used here.
     """
     gseek = _require_gseek()
     result = gseek.align(
@@ -317,10 +252,9 @@ def aggregate_screen(
         target_mapqs = mapqs[target]
         from gside.marker_db import gene_from_seqid
 
-        parts = [target, gene_from_seqid(target), ""]
         hits.append(
             {
-                "gene": parts[1].lower() if len(parts) >= 2 else target.lower(),
+                "gene": gene_from_seqid(target).lower(),
                 "identity": round(identity, 2),
                 "coverage": round(coverage, 1),
                 "mean_depth": round(mean_depth, 2),
@@ -389,8 +323,6 @@ def screen_reads_gseek(
 
 
 def _mash_records(gseek: Any, **kwargs: Any) -> list[Any]:
-    from gside.engine.backends.kmer import KmerDistance
-
     result = gseek.distance(
         backend="mash",
         external_reference=True,
@@ -421,7 +353,7 @@ def mash_distance(
     *,
     threads: int = 4,
     max_distance: float = 1.0,
-) -> list[Any]:
+) -> list[KmerDistance]:
     """Run gseek mash against a pre-built ``.msh`` reference.
 
     The query is FASTA/FASTQ; gseek sketches it with the default Mash settings
@@ -446,7 +378,7 @@ def mash_distance_reads(
     *,
     threads: int = 4,
     max_distance: float = 1.0,
-) -> list[Any]:
+) -> list[KmerDistance]:
     """Run gseek mash on FASTQ reads with gside's ``-m 2 -r`` sketch flags."""
     files = [Path(reads)] if isinstance(reads, (str, Path)) else [Path(p) for p in reads]
     reference = Path(reference_msh)
@@ -470,7 +402,7 @@ def sourmash_gather(
 ) -> list[dict[str, Any]]:
     """Run gseek sourmash gather against a pre-built GTDB zip/signature.
 
-    Returns rows shaped like the legacy gather CSV (``name``,
+    Returns gather rows (``name``,
     ``f_unique_weighted``, ``average_containment_ani``) so gside's lineage
     mapping stays unchanged.
     """
@@ -518,25 +450,12 @@ def sourmash_gather(
     return rows
 
 
-def _mash_reference_id(item: Any) -> str:
-    if hasattr(item, "reference_id"):
-        return str(item.reference_id)
-    return str(item[0])
-
-
-def _mash_distance(item: Any) -> float:
-    if hasattr(item, "distance"):
-        return float(item.distance)
-    # legacy tuple is (reference_id, identity); identity = 1 - distance
-    return 1.0 - float(item[1])
-
-
 def skani_search(
     query: str | Path,
     reference_db: str | Path,
     *,
     threads: int = 4,
-) -> list[Any]:
+) -> list[AniHit]:
     """Run gseek skani search against a pre-built database directory.
 
     gside historically used the query-side aligned fraction
@@ -544,8 +463,6 @@ def skani_search(
     record carries the reference fraction in ``aligned_fraction``, so map the
     raw query fraction tag back to gside's ``AniHit``.
     """
-    from gside.engine.backends.skani import AniHit
-
     gseek = _require_gseek()
     reference = Path(reference_db)
     size, digest = _reference_digest(reference)
@@ -573,68 +490,3 @@ def skani_search(
             )
         )
     return hits
-
-
-def log_skani_shadow(legacy: Sequence[Any], new: Sequence[Any]) -> None:
-    legacy_keys = sorted(
-        (hit.ref, round(hit.ani, 3), round(hit.aligned_fraction, 3)) for hit in legacy
-    )
-    new_keys = sorted((hit.ref, round(hit.ani, 3), round(hit.aligned_fraction, 3)) for hit in new)
-    if legacy_keys != new_keys:
-        logger.warning(
-            "gseek shadow skani differs: legacy=%d gseek=%d only_legacy=%d only_gseek=%d",
-            len(legacy_keys),
-            len(new_keys),
-            len(set(legacy_keys) - set(new_keys)),
-            len(set(new_keys) - set(legacy_keys)),
-        )
-
-
-def log_mash_shadow(legacy: Sequence[Any], new: Sequence[Any]) -> None:
-    legacy_top = sorted(legacy, key=_mash_distance)[:10]
-    new_top = sorted(new, key=_mash_distance)[:10]
-    if [_mash_reference_id(item) for item in legacy_top] != [
-        _mash_reference_id(item) for item in new_top
-    ]:
-        logger.warning(
-            "gseek shadow mash differs: legacy_top=%s gseek_top=%s",
-            [_mash_reference_id(item) for item in legacy_top],
-            [_mash_reference_id(item) for item in new_top],
-        )
-
-
-def log_sourmash_shadow(legacy: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]]) -> None:
-    legacy_names = sorted(row.get("name", "") for row in legacy)
-    new_names = sorted(row.get("name", "") for row in new)
-    if legacy_names != new_names:
-        logger.warning(
-            "gseek shadow sourmash differs: legacy_top=%s gseek_top=%s",
-            legacy_names,
-            new_names,
-        )
-
-
-def log_blast_shadow(legacy: Sequence[Hit], new: Sequence[Hit]) -> None:
-    """Log a coarse legacy-vs-gseek BLAST difference for shadow runs."""
-    legacy_keys = {(hit.subject_id, round(hit.identity, 2)) for hit in legacy}
-    new_keys = {(hit.subject_id, round(hit.identity, 2)) for hit in new}
-    if legacy_keys != new_keys:
-        logger.warning(
-            "gseek shadow BLAST differs: legacy=%d gseek=%d only_legacy=%d only_gseek=%d",
-            len(legacy),
-            len(new),
-            len(legacy_keys - new_keys),
-            len(new_keys - legacy_keys),
-        )
-
-
-def log_screen_shadow(legacy: Sequence[dict[str, Any]], new: Sequence[dict[str, Any]]) -> None:
-    """Log a coarse legacy-vs-gseek read-screening difference."""
-    legacy_genes = {hit["gene"] for hit in legacy}
-    new_genes = {hit["gene"] for hit in new}
-    if legacy_genes != new_genes:
-        logger.warning(
-            "gseek shadow read screening differs: legacy_genes=%s gseek_genes=%s",
-            sorted(legacy_genes),
-            sorted(new_genes),
-        )

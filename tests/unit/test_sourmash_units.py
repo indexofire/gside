@@ -1,8 +1,7 @@
-"""Pure unit tests for sourmash_identifier (backends monkeypatched)."""
+"""Pure unit tests for sourmash_identifier (gseek gather monkeypatched)."""
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -15,29 +14,17 @@ from gside.analysis.sourmash_identifier import (
     identify_by_sourmash,
 )
 
-_GATHER_CSV = (
-    "intersect_bp,f_unique_weighted,name,average_containment_ani\n"
-    "900,0.9,GCF_A Vibrio parahaemolyticus,0.99\n"
-)
-
 
 def _seed_db(db_dir: Path) -> None:
     (db_dir / "gtdb-reps-k31.zip").write_bytes(b"x")
     (db_dir / "lineages.csv").write_text("ident,species\nGCF_A,s__Vibrio parahaemolyticus\n")
 
 
-def _fake_run_writing_outputs(csv_text: str = _GATHER_CSV):
-    """Fake _run mimicking sourmash: writes whatever path follows ``-o``."""
-
-    def run(cmd: list[str]) -> str:
-        out = Path(cmd[cmd.index("-o") + 1])
-        if cmd[1] == "sketch":
-            out.write_bytes(b"sig")
-        else:
-            out.write_text(csv_text)
-        return ""
-
-    return run
+def _gather_rows(*rows: tuple[str, str, str]) -> list[dict[str, str]]:
+    return [
+        {"name": name, "f_unique_weighted": fuw, "average_containment_ani": ani}
+        for name, fuw, ani in rows
+    ]
 
 
 class TestLineageMap:
@@ -155,50 +142,39 @@ class TestConfidence:
 
 
 class TestGatherAndTax:
-    def test_csv_parsing(self, monkeypatch, tmp_path):
-        import gside.analysis.sourmash_identifier as mod
-
+    def test_gather_rows_are_mapped_to_taxa(self, tmp_path, monkeypatch):
         _seed_db(tmp_path)
-        csv_text = (
-            "intersect_bp,f_unique_weighted,name,average_containment_ani\n"
-            "900,0.9,GCF_A Vibrio parahaemolyticus,0.99\n"
+        monkeypatch.setattr(
+            "gside.engine.gseek_bridge.sourmash_gather",
+            lambda files, db_zip: _gather_rows(("GCF_A Vibrio parahaemolyticus", "0.9", "0.99")),
         )
-        monkeypatch.setattr(mod, "_run", _fake_run_writing_outputs(csv_text))
-        out = mod._gather_and_tax("q.fna", tmp_path)
-        assert out[0] == {
-            "species": "s__Vibrio parahaemolyticus",
-            "f_unique_weighted": 0.9,
-            "ani": 99.0,
-        }
+        out = sm._gather_and_tax("q.fna", tmp_path)
+        assert out == [
+            {
+                "species": "s__Vibrio parahaemolyticus",
+                "f_unique_weighted": 0.9,
+                "ani": 99.0,
+            }
+        ]
 
     def test_missing_db_files(self, tmp_path):
-        import gside.analysis.sourmash_identifier as mod
-
         with pytest.raises(RuntimeError, match="not found"):
-            mod._gather_and_tax("q.fna", tmp_path)
+            sm._gather_and_tax("q.fna", tmp_path)
 
-    def test_gather_no_match_is_empty(self, monkeypatch, tmp_path):
-        import gside.analysis.sourmash_identifier as mod
-
+    def test_no_match_is_empty(self, tmp_path, monkeypatch):
         _seed_db(tmp_path)
+        monkeypatch.setattr("gside.engine.gseek_bridge.sourmash_gather", lambda files, db_zip: [])
+        assert sm._gather_and_tax("q.fna", tmp_path) == []
 
-        def fake_run(cmd):
-            if cmd[1] == "gather":
-                raise RuntimeError("sourmash gather failed: no matches")
-
-        monkeypatch.setattr(mod, "_run", fake_run)
-        assert mod._gather_and_tax("q.fna", tmp_path) == []
-
-    def test_bad_fuw_is_zero(self, monkeypatch, tmp_path):
-        import gside.analysis.sourmash_identifier as mod
-
+    def test_bad_fuw_is_zero(self, tmp_path, monkeypatch):
         _seed_db(tmp_path)
-        bad_csv = (
-            "intersect_bp,f_unique_weighted,name,average_containment_ani\n"
-            "900,notanum,GCF_A Vibrio parahaemolyticus,0.99\n"
+        monkeypatch.setattr(
+            "gside.engine.gseek_bridge.sourmash_gather",
+            lambda files, db_zip: _gather_rows(
+                ("GCF_A Vibrio parahaemolyticus", "notanum", "0.99")
+            ),
         )
-        monkeypatch.setattr(mod, "_run", _fake_run_writing_outputs(bad_csv))
-        out = mod._gather_and_tax("q.fna", tmp_path)
+        out = sm._gather_and_tax("q.fna", tmp_path)
         assert out[0] == {
             "species": "s__Vibrio parahaemolyticus",
             "f_unique_weighted": 0.0,
@@ -213,182 +189,41 @@ class TestGatherAndTax:
         assert _db_version(tmp_path / "D4_sourmash") == "RS226"
 
 
-class TestMissingBinary:
-    def test_binary_absence_propagates(self, monkeypatch, tmp_path):
-        (tmp_path / "gtdb-reps-k31.zip").write_bytes(b"x")
-        (tmp_path / "lineages.csv").write_text("GCF_A,s__Vp\n")
+class TestGatherErrors:
+    def test_bridge_error_propagates(self, tmp_path, monkeypatch):
+        _seed_db(tmp_path)
         monkeypatch.setattr(
-            sm, "_run", lambda cmd: (_ for _ in ()).throw(FileNotFoundError("sourmash"))
+            "gside.engine.gseek_bridge.sourmash_gather",
+            lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("bad reference")),
+        )
+        with pytest.raises(RuntimeError, match="bad reference"):
+            sm._gather_and_tax("q.fna", tmp_path)
+
+    def test_binary_absence_propagates(self, tmp_path, monkeypatch):
+        _seed_db(tmp_path)
+        monkeypatch.setattr(
+            "gside.engine.gseek_bridge.sourmash_gather",
+            lambda *args, **kwargs: (_ for _ in ()).throw(FileNotFoundError("sourmash")),
         )
         with pytest.raises(FileNotFoundError):
             identify_by_sourmash("q.fna", db_dir=tmp_path)
 
 
-class TestTempDirIntermediates:
-    def test_no_intermediates_left_in_db_dir(self, monkeypatch, tmp_path):
-        _seed_db(tmp_path)
-        outs: list[Path] = []
-
-        def fake_run(cmd):
-            out = Path(cmd[cmd.index("-o") + 1])
-            outs.append(out)
-            if cmd[1] == "sketch":
-                out.write_bytes(b"sig")
-            else:
-                out.write_text(_GATHER_CSV)
-            return ""
-
-        monkeypatch.setattr(sm, "_run", fake_run)
-        result = identify_by_sourmash("q.fna", db_dir=tmp_path)
-        assert result.result["species"] == "Vibrio_parahaemolyticus"
-        assert result.result["species_raw"] == "s__Vibrio parahaemolyticus"
-        assert not (tmp_path / "query.sig").exists()
-        assert not (tmp_path / "gather.csv").exists()
-        assert outs, "expected sketch and gather to run"
-        assert all(not out.is_relative_to(tmp_path) for out in outs)
-
-    def test_temp_dir_created_and_cleaned_up(self, monkeypatch, tmp_path):
-        _seed_db(tmp_path)
-        real_tmpdir = tempfile.TemporaryDirectory
-        created: list[tempfile.TemporaryDirectory] = []
-
-        def recording_tmpdir(*args, **kwargs):
-            handle = real_tmpdir(*args, **kwargs)
-            created.append(handle)
-            return handle
-
-        monkeypatch.setattr(tempfile, "TemporaryDirectory", recording_tmpdir)
-        monkeypatch.setattr(sm, "_run", _fake_run_writing_outputs())
-
-        identify_by_sourmash("q.fna", db_dir=tmp_path)
-
-        assert created, "intermediates must go through tempfile.TemporaryDirectory"
-        for handle in created:
-            assert not Path(handle.name).exists(), f"temp dir not cleaned up: {handle.name}"
-
-
-def test_gather_uses_gseek_engine_when_enabled(tmp_path, monkeypatch):
-    from gside.engine import gseek_bridge
-
+def test_gather_handles_multiple_files(tmp_path, monkeypatch):
     db = tmp_path / "D4_sourmash"
     db.mkdir()
     _seed_db(db)
-    monkeypatch.setenv("GSIDE_ENGINE", "gseek")
-    monkeypatch.setattr(
-        gseek_bridge,
-        "sourmash_gather",
-        lambda files, db_zip: [
-            {
-                "name": "GCF_A Vibrio parahaemolyticus",
-                "f_unique_weighted": "0.9",
-                "average_containment_ani": "0.99",
-            }
-        ],
-    )
-    rows = sm._gather_and_tax("q.fna", db)
-    assert rows == [
-        {
-            "species": "s__Vibrio parahaemolyticus",
-            "f_unique_weighted": 0.9,
-            "ani": 99.0,
-        }
-    ]
-
-
-def test_gather_gseek_handles_multiple_files(tmp_path, monkeypatch):
-    db = tmp_path / "D4_sourmash"
-    db.mkdir()
-    _seed_db(db)
-    monkeypatch.setenv("GSIDE_ENGINE", "gseek")
     seen = {}
 
     def fake_gather(files, db_zip):
         seen["files"] = files
-        return [{"name": "legacy", "f_unique_weighted": "0.1"}]
+        return _gather_rows(("GCF_A Vibrio parahaemolyticus", "0.1", "0.0"))
 
     monkeypatch.setattr("gside.engine.gseek_bridge.sourmash_gather", fake_gather)
     rows = sm._gather_and_tax(["a.fna", "b.fna"], db)
     assert seen["files"] == ["a.fna", "b.fna"]
-    assert rows[0]["species"] == "legacy"
-
-
-def test_gather_gseek_propagates_bridge_error(tmp_path, monkeypatch):
-    db = tmp_path / "D4_sourmash"
-    db.mkdir()
-    _seed_db(db)
-    monkeypatch.setenv("GSIDE_ENGINE", "gseek")
-    monkeypatch.setattr(
-        "gside.engine.gseek_bridge.sourmash_gather",
-        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("bad reference")),
-    )
-    with pytest.raises(RuntimeError, match="bad reference"):
-        sm._gather_and_tax("q.fna", db)
-
-
-def test_gather_shadow_keeps_legacy_when_gseek_fails(tmp_path, monkeypatch, caplog):
-    db = tmp_path / "D4_sourmash"
-    db.mkdir()
-    _seed_db(db)
-    monkeypatch.setenv("GSIDE_ENGINE", "shadow")
-    monkeypatch.setattr(
-        sm,
-        "_gather_rows_legacy",
-        lambda files, db_zip: [
-            {"name": "GCF_A Vibrio parahaemolyticus", "f_unique_weighted": "0.9"}
-        ],
-    )
-    monkeypatch.setattr(
-        "gside.engine.gseek_bridge.sourmash_gather",
-        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("bad reference")),
-    )
-    with caplog.at_level("WARNING"):
-        rows = sm._gather_and_tax("q.fna", db)
     assert rows[0]["species"] == "s__Vibrio parahaemolyticus"
-    assert "gseek path failed" in caplog.text
 
 
-class TestConfidenceAndLegacy:
-    def test_medium_band(self, monkeypatch, tmp_path):
-        one = tmp_path / "one"
-        one.mkdir()
-        (one / "gtdb-reps-k31.zip").write_bytes(b"zip")
-        monkeypatch.setattr(
-            sm,
-            "_gather_and_tax",
-            lambda contigs, base: [
-                {"species": "Escherichia coli", "f_unique_weighted": 0.8, "ani": 0.0}
-            ],
-        )
-        r = sm.identify_by_sourmash("q.fna", db_dir=one).result
-        assert r["confidence"] == "medium"
-
-    def test_legacy_gather_missing_csv_is_empty(self, monkeypatch, tmp_path):
-        db_zip = tmp_path / "db.zip"
-        db_zip.write_bytes(b"zip")
-
-        def fake_run(cmd, **kwargs):
-            # "succeed" without writing any output file
-            return None
-
-        monkeypatch.setattr(sm, "_run", fake_run)
-        assert sm._gather_rows_legacy(["q.fna"], db_zip) == []
-
-    def test_shadow_compare_runs(self, monkeypatch, tmp_path):
-        one = tmp_path / "one"
-        one.mkdir()
-        (one / "gtdb-reps-k31.zip").write_bytes(b"zip")
-        (one / "lineages.csv").write_text("a,b\n")
-        monkeypatch.setenv("GSIDE_ENGINE", "shadow")
-        rows = [
-            {
-                "name": "GCF_1 Escherichia coli",
-                "f_unique_weighted": "0.5",
-                "average_containment_ani": "0.96",
-            }
-        ]
-        from gside.engine import gseek_bridge
-
-        monkeypatch.setattr(sm, "_gather_rows_legacy", lambda files, db_zip: list(rows))
-        monkeypatch.setattr(gseek_bridge, "sourmash_gather", lambda files, db_zip: list(rows))
-        r = sm.identify_by_sourmash("q.fna", db_dir=one).result
-        assert r["confidence"] in {"high", "medium", "low"}
+def test_confidence_falls_back_to_medium_fraction():
+    assert sm._confidence(0.0, 0.8) is sm.Confidence.MEDIUM

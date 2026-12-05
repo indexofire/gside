@@ -361,7 +361,7 @@ def _auto_tune_scan(
 
     Single input uses ``-t 8``; multi-file input uses ``-t 2`` and as many
     jobs as the CPU budget allows (``jobs x threads ~= cpu_count``), capped at
-    8. gseek mash is capped at 4 jobs because it does not scale past that yet.
+    mash is capped at 4 jobs because it does not scale past that yet.
     Other modes and explicit -j/-t values are untouched.
     """
     from click.core import ParameterSource
@@ -382,15 +382,7 @@ def _auto_tune_scan(
         threads = 8 if len(files) == 1 else 2
     if len(files) > 1 and not explicit("jobs"):
         cpu = os.cpu_count() or 4
-        cap = 8
-        if normalized == "mash":
-            from gside.engine.gseek_bridge import engine_mode
-
-            try:
-                if engine_mode() != "legacy":
-                    cap = 4
-            except RuntimeError:
-                cap = 4
+        cap = 4 if normalized == "mash" else 8
         jobs = min(max(1, cpu // threads), cap, len(files))
     return jobs, threads
 

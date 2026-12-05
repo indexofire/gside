@@ -1,10 +1,10 @@
-"""Marker database discovery, validation, and BLAST index management.
+"""Marker database discovery, validation, and FASTA header contracts.
 
 A marker database is a directory with:
 
 ``markers.fasta``
-    Marker sequences. Headers must use ``markers~~~<gene>~~~<accession>``
-    (the existing marker-header contract).
+    Marker sequences. Headers use ``gside|db=..|gene=..|acc=..|func=..``;
+    legacy ``markers~~~<gene>~~~<accession>`` headers are still accepted.
 ``marker_rules.yaml``
     Rules with the same schema as the bundled database.
 ``metadata.yaml`` (optional)
@@ -190,21 +190,6 @@ class MarkerDatabase:
         if not errors and not rules:
             errors.append("marker_rules.yaml contains no rules")
         return errors
-
-    def ensure_blast_db(self) -> Path:
-        """Return the BLAST prefix, building it in-place on first use."""
-        prefix = self.blast_db
-        if Path(f"{prefix}.nhr").is_file() or Path(f"{prefix}.nin").is_file():
-            return prefix
-        if not self.root.is_dir() or not os.access(self.root, os.W_OK):
-            raise RuntimeError(
-                f"marker BLAST database is missing and {self.root} is not writable; "
-                f"build it with: makeblastdb -in {self.fasta} -dbtype nucl -out {prefix}"
-            )
-        from gside.engine.backends.blast import BlastBackend
-
-        BlastBackend(binary="blastn").make_db(self.fasta, prefix)
-        return prefix
 
     def to_dict(self) -> dict[str, Any]:
         return {

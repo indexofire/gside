@@ -89,15 +89,14 @@ class TestIdentifyOneFiles:
 
 
 class TestScreenReadsMultipleFiles:
-    def test_command_lists_both_files(self, monkeypatch):
+    def test_delegates_both_mates_in_one_call(self, monkeypatch):
         seen = {}
 
-        def fake_run(cmd, **kwargs):
-            seen["cmd"] = cmd
-            return types.SimpleNamespace(stdout="")
+        def fake_screen(files, markers, **kwargs):
+            seen.update(files=files, markers=markers)
+            return []
 
-        monkeypatch.setattr(rs, "require_bin", lambda *a, **k: "/bin/minimap2")
-        monkeypatch.setattr(rs, "run_checked", fake_run)
+        monkeypatch.setattr(rs, "screen_reads_gseek", fake_screen)
         monkeypatch.setattr(rs, "mean_read_length", lambda path: 150.0)
         rs.screen_reads(["S_R1.fq", "S_R2.fq"], "markers.fasta")
-        assert seen["cmd"][-3:] == ["markers.fasta", "S_R1.fq", "S_R2.fq"]
+        assert seen == {"files": ["S_R1.fq", "S_R2.fq"], "markers": "markers.fasta"}

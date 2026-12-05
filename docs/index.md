@@ -18,7 +18,7 @@ lives in the [gmeta](https://github.com/indexofire/gmeta) tool.
 | Prepare databases | [Databases](installation/databases.md) |
 | Use my own marker database | [Custom marker databases](usage/custom-databases.md) |
 | Consume JSON output safely | [JSON output contract](reference/json-contract.md) |
-| Migrate an engine to gseek | [gseek migration](development/gseek-migration.md) |
+| Understand the gseek alignment layer | [gseek alignment](development/gseek-migration.md) |
 
 ## What gside does
 
@@ -85,9 +85,8 @@ Use `-f json`, `-f tsv`, or `-f csv` when another program will read them.
   a suggested setup command and estimated download size.
 - **Reproducible by default.** Database versions, tool versions, and method
   parameters are recorded in results.
-- **gseek by default.** Marker BLAST, read screening, mash, sourmash, and
-  panel/skani run through gseek; `GSIDE_ENGINE=legacy|shadow` is kept for
-  debugging and parity checks.
+- **gseek alignment.** Marker BLAST, read screening, mash, sourmash, and
+  panel/skani all run through gseek, the only alignment API.
 
 ## Project layout
 
@@ -96,12 +95,12 @@ src/gside/
   api.py                 public Python facade
   cli.py                 Click CLI
   analysis/              identification engines
-  engine/                backends + gseek bridge
+  engine/                gseek alignment adapters
   db.py                  database layers and downloads
   mcp.py                 MCP server
 docs/                    English/Chinese documentation
 data/db/D1_marker/       bundled marker database
-tests/                   unit and parity tests
+tests/                   unit and integration tests
 ```
 
 ## License

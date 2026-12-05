@@ -40,8 +40,8 @@ breadth is the union of the covered reference intervals, and the identity and
 rule thresholds are identical. Reads only need ~1x genome coverage; see
 [Identification Modes](modes.md#l1-marker-target-gene-combination).
 
-1. `blastn` aligns contigs against the pre-built `markers_blastdb`
-   (evalue 1e-10, word size 11).
+1. gseek runs `blastn` against `markers.fasta` (evalue 1e-10, word size 20);
+   the index is built once and cached.
 2. Hits pass the global thresholds: identity >= 85% and coverage >= 60%; the
    best hit per gene is selected **among passing hits**, so a short
    high-identity fragment cannot displace a full-length match.
@@ -429,12 +429,6 @@ overrides in `default` are 50% for *Shigella dysenteriae*/*S. boydii* and
 
 Edit `data/db/D1_marker/default/marker_rules.yaml` or
 `data/db/D1_marker/cpin/marker_rules.yaml` (fields documented in
-[Marker Rules](../reference/marker-rules.md)). Rebuild the BLAST database for
-whichever database's `markers.fasta` changed:
-
-```bash
-makeblastdb -in data/db/D1_marker/default/markers.fasta -dbtype nucl \
-  -out data/db/D1_marker/default/markers_blastdb
-makeblastdb -in data/db/D1_marker/cpin/markers.fasta -dbtype nucl \
-  -out data/db/D1_marker/cpin/markers_blastdb
-```
+[Marker Rules](../reference/marker-rules.md)). No index rebuild is needed:
+gseek fingerprints `markers.fasta` and refreshes its cached index when the
+file changes.

@@ -279,11 +279,5 @@ JSON 为 `root`/`root_source`，表格为 `Database root:` 行；`gside db list`
   exclude_genes: [some_cross_reactive_gene]
 ```
 
-然后重建 BLAST 数据库：
-
-```bash
-cd data/db/D1_marker/default
-makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb
-```
-
-无需改代码——规则就是数据。
+无需手动重建索引：gseek 会对 `markers.fasta` 做指纹，并自动刷新缓存的
+BLAST 索引。无需改代码——规则就是数据。

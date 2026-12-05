@@ -37,9 +37,9 @@ contigs / reads
 - **Assembly QC.** CheckM2 completeness/contamination plus GTDB-Tk taxonomy.
 - **Machine-friendly.** Stable JSON envelopes, structured missing-database
   errors, `--auto-setup`, machine-readable database status, and an MCP server.
-- **gseek by default.** Marker BLAST, read screening, mash, sourmash, and
-  ani/skani run through [gseek](https://github.com/indexofire/gseek).
-  `GSIDE_ENGINE=legacy|shadow` remains available for debugging and parity checks.
+- **gseek alignment.** Marker BLAST, read screening, mash, sourmash, and
+  ani/skani all run through [gseek](https://github.com/indexofire/gseek).
+  gseek is the only alignment API; there is no subprocess fallback.
 
 ## Installation
 
@@ -63,13 +63,6 @@ For a complete development environment:
 ```bash
 pixi install
 pixi run gside -V
-```
-
-Engine debugging:
-
-```bash
-GSIDE_ENGINE=legacy gside scan contigs.fna -m marker   # old subprocess path
-GSIDE_ENGINE=shadow gside scan contigs.fna -m marker   # run both, return legacy
 ```
 
 If tools live outside the active environment, point gside at their directory:
@@ -299,7 +292,7 @@ pixi run docs-build     # strict MkDocs build
 ```
 
 The test suite covers the CLI, database formatting, layer arbitration, result
-contracts, and gseek/legacy parity paths. External-tool tests skip when the
+contracts, and the gseek alignment adapters. External-tool tests skip when the
 required binary is absent.
 
 ## Project layout
@@ -309,12 +302,12 @@ src/gside/
   api.py                 public Python facade
   cli.py                 Click CLI
   analysis/              identification engines
-  engine/                tool backends and gseek bridge
+  engine/                gseek alignment adapters
   db.py                  database layers/downloads
   mcp.py                 MCP server
 docs/                    bilingual English/Chinese documentation
 data/db/D1_marker/       bundled marker database
-tests/                   unit and parity tests
+tests/                   unit and integration tests
 ```
 
 ## License and ecosystem

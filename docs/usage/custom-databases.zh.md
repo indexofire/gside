@@ -103,8 +103,7 @@ gside scan -m marker -d default -d cpin sample.fna   # 显式合并
 my-markers/
 ├── markers.fasta          # 必需
 ├── marker_rules.yaml      # 必需
-├── metadata.yaml          # 可选
-└── markers_blastdb.*       # 可选；首次使用时构建
+└── metadata.yaml          # 可选
 ```
 
 ### `markers.fasta`
@@ -155,8 +154,6 @@ schema: gside.marker-db/1
 name: my_vibrio_panel
 description: In-house Vibrio marker panel
 version: 2026.1
-# 可选，相对或绝对 BLAST prefix：
-# blast_db: markers_blastdb
 ```
 
 没有 `metadata.yaml` 时，数据库名取目录名，版本取 FASTA + rules 的 SHA-256 前
@@ -180,26 +177,10 @@ gside db validate my-markers -f json
 
 有效库退出码 `0`，有错误退出 `1`。
 
-## BLAST 数据库
+## Marker FASTA
 
-默认的 gseek marker 路径直接对 `markers.fasta` 做比对。legacy BLAST 路径使用
-`markers_blastdb`；若 `markers_blastdb.nhr` / `.nin` 不存在，gside 会在首次使用时
-于数据库目录构建：
-
-```bash
-makeblastdb -in my-markers/markers.fasta -dbtype nucl -out my-markers/markers_blastdb
-```
-
-只读数据库建议预先构建：
-
-```bash
-makeblastdb \
-  -in my-markers/markers.fasta \
-  -dbtype nucl \
-  -out my-markers/markers_blastdb
-```
-
-如果目录只读且数据库缺失，gside 会给出可操作错误，而不会写到目录之外。
+marker 路径直接对 `markers.fasta` 做比对，不再需要预构建 BLAST 索引。旧数据库的
+`metadata.yaml` 可以继续声明 `blast_db`，但 gseek 适配器不会使用它。
 
 ## CLI 用法
 
@@ -255,5 +236,5 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
   `gtdbtk`（D5 条目指向外部 GTDB-Tk 数据）。
 - 自定义库不参与 `db setup` / `db status`；`db list` 会列出命名库，
   `db validate` 校验 marker 布局。
-- 默认 gseek 路径与 shadow 对比使用同一个自定义 FASTA；legacy BLAST 路径使用自定义索引。
+- 自定义库直接使用其 `markers.fasta` 进行比对。
 - marker rules 不能改变算法行为，只负责从 gene 命中里选择物种。

@@ -62,7 +62,6 @@ def panel(tmp_path_factory: pytest.TempPathFactory):
 
 def _hits_by_gene(reads, markers, aligner, tmp_path, monkeypatch):
     monkeypatch.setenv("GSEEK_CACHE_DIR", str(tmp_path / "gseek-cache"))
-    monkeypatch.setenv("GSIDE_ENGINE", "gseek")
     return {hit["gene"]: hit for hit in screen_reads(reads, markers, aligner=aligner, min_mapq=20)}
 
 

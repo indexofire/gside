@@ -1,4 +1,4 @@
-"""Single home for binary discovery + checked subprocess execution (engine backends)."""
+"""Binary discovery + checked subprocess execution for non-gseek tools (GTDB-Tk)."""
 
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ def require_bin(
 ) -> str:
     """Resolve ``tool`` to a path or raise RuntimeError with ``hint`` as the message.
 
-    Backends pass their module-level ``which`` as ``resolver`` so per-backend
-    monkeypatching of that name keeps working.
+    Callers may pass an explicit resolver (for ordered binary discovery).
     """
     found = (resolver or which)(tool)
     if not found:

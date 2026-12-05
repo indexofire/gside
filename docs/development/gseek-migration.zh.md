@@ -1,136 +1,87 @@
-# gseek 引擎迁移
+# gseek 比对
 
-`gside` 把 marker BLAST/FASTQ screening、mash distance、sourmash gather 与
-ani/skani 四条路径交给 [`gseek`](https://github.com/indexofire/gseek)。
-gseek 是运行时依赖和默认引擎；`legacy` 与 `shadow` 保留用于调试。
+`gside` 的所有比对与距离计算都通过
+[`gseek`](https://github.com/indexofire/gseek) 完成。gseek 负责解析并调用底层工具
+（`blastn`、`minimap2`、`bwa-mem2`、`bowtie2`、`mash`、`sourmash`、`skani`），
+gside 再把返回的 typed records 转换成自己的结果契约。
 
-## 开关
+不再提供 `GSIDE_ENGINE` 开关、shadow 模式或子进程回退。旧的 `BlastBackend` /
+`SkaniBackend` / `MashBackend` / `SourmashBackend` 已删除。没有 gseek 适配器的工具
+（`GTDB-Tk`、CheckM2）保留原有的 CLI 集成。
 
-```bash
-GSIDE_ENGINE=gseek    # 默认：所有已迁移路径走 gseek
-GSIDE_ENGINE=legacy   # 调试：旧子进程后端
-GSIDE_ENGINE=shadow   # 调试：两条路径都跑，记录差异，返回 legacy 结果
-```
+## 依赖
 
-`GSIDE_ENGINE` 每次调用时读取，因此同一进程可在测试中切换模式；非法值会在
-任何外部工具启动前报错。选择、shadow 比较与回退由 `gseek.compat.Engine`
-提供；legacy 模式仍然完全不 import gseek。
+- `gseek >= 0.10.8`（随包安装）；
+- 所需模式对应的外部工具；
+- 数据库（`gside db setup`）；reads 模式还需要 `minimap2`/`bwa-mem2`/`bowtie2`。
 
-## legacy 与 shadow 是调试模式
-
-gseek 路径是生产默认值，双路径设计仍有意保留：
-
-- `legacy` 运行原有子进程实现，用于调试和并排对比；
-- 每个已迁移路径都保留 legacy 实现，仍可正常使用；
-- `shadow` 同时跑两套实现，记录粗粒度差异，并返回 legacy 结果；
-- legacy 是 parity 测试的基准；
-- 没有 gseek 适配器的模式（`gtdbtk`）不使用该开关。
-
-gseek 随包安装；本地开发：
+开发 gseek 本身时，可把 Python 指向 sibling checkout：
 
 ```bash
-pixi install -e dev
-# 或：pip install -e ".[dev]"
-# 或者不安装 release，直接注入源码：
-PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_parity.py -q
+PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_runtime.py -q
 ```
 
-> 运行时依赖下限为 0.10.8，已发布 PyPI：`pip install gseek==0.10.8`。开发/测试环境通过
-> 包依赖（或 pixi 环境）安装，sibling checkout 仅用于修改 gseek 本身。
+## 路径
 
-## 已迁移路径
-
-| 路径 | legacy | gseek |
+| 路径 | gseek 调用 | 说明 |
 | --- | --- | --- |
-| Marker BLAST | `BlastBackend` + `markers_blastdb` | `gseek.align(backend="blast", target=markers.fasta)` |
-| FASTQ marker screening | minimap2 PAF + 本地聚合 | `gseek.align(backend="minimap2", ...)` + 同样的聚合 |
-| mash（组装/reads） | `MashBackend` 对 `mash.msh` | `gseek.distance(backend="mash", external_reference=True)` |
-| sourmash gather | sketch/gather CSV 解析 | `gseek.distance(backend="sourmash", external_reference=True)`，每个 query 文件一次 |
-| ani（skani） | `SkaniBackend` + `panel.sketch` DB | `gseek.distance(backend="skani", external_reference=True)`，针对预构建 DB 目录 |
+| Marker BLAST | `gseek.align(backend="blast", target=markers.fasta)` | `task="blastn"`、`word_size=20`、启用 dust；索引由 gseek 构建/复用 |
+| FASTQ marker screening | `gseek.align(backend="minimap2"|"bwa-mem2"|"bowtie2")` | 每个样本一次调用（双端一起），再做逐基因聚合 |
+| mash（组装/reads） | `gseek.distance(backend="mash", external_reference=True)` | 外部 `mash.msh`；reads 使用 gside 的 `-m 2 -r` sketch 参数 |
+| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | 每个 query 文件一次；`threshold_bp=50000` |
+| ani（skani） | `gseek.distance(backend="skani", external_reference=True)` | 外部预构建 sketch DB 目录 |
 
-gseek 路径显式保留 gside 语义：
+gside 保留原有的结果语义：
 
 - coverage 仍为 `aligned_length / length`，不是 gseek 的 span coverage；
-- screening identity 仍为 `nmatch / alen`，通过 `record.matches` 计算；
-- BLAST 使用 `task="megablast"`、`word_size=11`、保留 dust，匹配历史
-  `blastn` 默认行为；
-- 工具发现仍使用 `GSIDE_PIXI_BIN`/pixi/PATH 的顺序。
+- screening identity 仍为 `nmatch / alen`（取 `record.matches`；SAM 后端使用
+  gseek 的 NM 推导 identity，并且只统计 primary 记录）；
+- marker BLAST 使用验证过的 `task="blastn"` / `word_size=20`（764 株基因组，
+  与 `word_size=11` 相比 verdict 和 gene-set 均无差异）；
+- skani 使用 gseek `query_fraction` 标签中的 query 侧 aligned fraction 和参考
+  文件名；
+- 工具发现顺序仍为 `GSIDE_PIXI_BIN` / pixi / `PATH`，通过共享且带缓存的
+  `gseek.execution.ToolResolver` 完成。
 
-## 不走 gseek 的模式
+桥接层位于 `src/gside/engine/gseek_bridge.py`；共享结果类型位于
+`src/gside/engine/types.py`。
 
-所有由 gseek 后端覆盖的 gside 模式均已迁移（marker、mash、sourmash、
-ani）。没有 gseek 适配器的模式（`gtdbtk`）保持原有实现。
+## 自定义 marker 数据库
+
+marker 路径直接对数据库的 `markers.fasta` 做比对，不再需要预构建的
+`markers_blastdb`；适配器会忽略 `metadata.yaml: blast_db`（但该字段仍会为旧数据库
+输出）。
+
+## 不走 gseek 的部分
+
+`gtdbtk` 与 `validate`（CheckM2 + GTDB-Tk）没有 gseek 适配器，保留原有 CLI 集成。
+它们不是物种鉴定的比对模式。
 
 ## 验证
 
-- `tests/unit/test_gseek_bridge_units.py`：记录映射、聚合、模式分派、fake gseek
-  参数接线。
-- `tests/integration/test_gseek_parity.py`：真实 marker DB/基因组对比 legacy，
-  以及 FASTQ screening parity；gseek 不可导入时 skip。
+- `tests/unit/test_gseek_bridge_units.py`：用 fake gseek 验证 record 映射、聚合、
+  参数接线、resolver 缓存与错误包装。
+- `tests/integration/test_gseek_runtime.py`：真实 marker/panel/mash 数据库与
+  二进制；缺库或缺工具时 skip。
+- `tests/integration/test_screen_aligners.py`：在精确 reads 上对比 minimap2 与
+  bwa-mem2/bowtie2。
 
-`main` 上执行同样的门禁（`ruff`、`pyright`、`pytest tests/unit --cov` 及集成）。
-parity 测试会被默认测试套件收集；需要外部二进制的用例在缺失时 skip。
+常规门禁：`pixi run -e dev check`、`pixi run -e dev typecheck`、
+`pixi run -e dev cov`、`mkdocs build --strict`。
 
+## 历史基准（legacy 已移除）
 
-## 本地验证（2026-10-24）
+移除 legacy 之前，全量数据（42 个 label、4,178 个基因组）用 8 个 worker 同时跑过
+两套实现，marker、ANI、mash、sourmash 结果全部一致：
 
-对 tracked N16961 基因组和由 `inva` marker 生成的模拟 FASTQ 运行
-`gside scan -m marker -f json`：
-
-| 输入 | legacy | gseek | shadow |
-| --- | --- | --- | --- |
-| `GCF_000006745.1` 组装 | `Vibrio_cholerae` / high / `ompw` 94.767 / 100.1 | 完全一致 | 完全一致 |
-| 覆盖 `inva` 的 21 条 reads | `Salmonella_enterica` / high / `inva` 100.0 / 98.3 | 完全一致 | 完全一致 |
-| K12 组装，`-m mash` | `Escherichia_coli` / high / identity 1.0 | 完全一致 | 完全一致 |
-
-`shadow` 没有产生差异 warning。单测 748 passed；集成 28 passed / 1 skipped（安装 gseek 时；
-其中 6 个为 parity，未装 gseek 时 22 个）；覆盖率 96.88%。
-
-
-
-## 真实数据抽查（`~/temps/test`，2026-10-24）
-
-每个物种取一个 RefSeq 基因组：*Acinetobacter baumannii*、*Campylobacter
-coli*、*Escherichia coli*、*Salmonella enterica*、*Shigella flexneri*。分别用
-`gside scan <genome> -m marker+mash -f json` 跑 legacy/gseek/shadow。
-
-- 五个基因组的三种模式 JSON **逐字节一致**。
-- 例如 `A. baumannii` marker `rpob-aba` 99.068 / `oxa51` 97.39、mash
-  0.978914；`S. flexneri` marker `ipah` 100.0、mash 0.993922。
-- 从 *A. baumannii* 生成的 260,000 条 150bp reads（约 10x）三种模式结果一致：
-  marker `Acinetobacter_baumannii` high（`rpob-aba` 94.84 / `oxa51` 93.56），
-  mash 0.9789136 high。
-- ani（skani）在 *A. baumannii* 与 *C. coli* 上：legacy/gseek/shadow JSON
-  逐字节一致（A. baumannii 98.06 ANI / 85.79 AF；C. coli 99.72 / 98.09）。
-- 用三个 RefSeq 基因组构造的小型 sourmash signature DB，在 *A. baumannii*
-  与 *S. enterica* 上三种模式的 `species`、`confidence`、
-  `f_unique_weighted`、`ani`、`gather_partition` 完全一致。
-- 完整 gside GTDB zip（3.7 GB）对 *A. baumannii*：legacy 与 gseek JSON 逐字节
-  一致（`species=Acinetobacter_baumannii`，high，`f_unique_weighted=
-  0.5978601252609603`，`ani=98.3`，相同的两成员 partition）。gseek 显式传
-  `threshold_bp=50000` 对齐 legacy sourmash CLI 默认值；最初的 50 bp 默认会多出
-  低权重 partition。
-- benchmark 的 **rocksdb 目录**（`gtdb-k31.rocksdb`）已可作为 gseek 0.10.0 的
-  external reference，并按确定性 tree hash 记录。legacy/gseek/shadow 均返回相同
-  的完整 partition（`Acinetobacter_baumannii`，high，0.5978601252609603，
-  ANI 98.3），shadow 无差异 warning。
-
-
-## 全量数据基准（`~/temps/test`）
-
-实际数据是 **42 个 label、4,178 个基因组**（包含 `Shigella` 属级 label），
-每个基因组都跑 legacy 与 gseek 的四种模式，8 个 worker 并行：
-
-| 模式 | 运行数 | 完全一致 | 错误 | legacy 中位数 | gseek 中位数 | 性能比（中位数） |
+| 模式 | 运行数 | 完全一致 | 错误 | legacy 中位数 | gseek 中位数 | 中位数比值 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | marker | 4,178 | 4,178 | 0 | 0.4381s | 0.4480s | 0.978x |
 | ani | 4,178 | 4,178 | 0 | 0.0660s | 0.0748s | 0.882x |
 | mash | 4,178 | 4,178 | 0 | 0.5183s | 0.7013s | 0.739x |
 | sourmash | 4,178 | 4,178 | 0 | 1.6415s | 1.6452s | 0.998x |
 
-总耗时：legacy 11,309s，gseek 12,183s（并行基准下 gseek 约慢 1.08 倍）。
-0.6.0 复用 ToolResolver probe、按进程缓存 reference digest、按需跳过
-manifest/result hash，并使用 mash 直接 FASTA dist。该基准是 8 路并行下的
-wall-clock，不是单核隔离对比。
-
-原始行与生成报告：`~/temps/test/results/gseek-full-benchmark-v4/`。
+后续 50 个基因组（10 物种 ×5）的批量吞吐测试（`-j 8 -t 2`，genomes/s）：
+marker gseek 7.02 vs legacy 7.14，ani 83.7 vs 100，mash 4.02 vs 11.95。marker 与
+ANI 已接近；mash 仍较慢，因为 gseek 的批量路径存在串行化。gside 暂时把 mash 的
+自动批量上限限制为 4 jobs，直到该扩展性问题修复。

@@ -43,7 +43,7 @@ plugins:
             Marker Rules Format: Marker 规则格式
             JSON Output Contract: JSON 输出契约
             Development: 开发
-            gseek Migration: gseek 迁移
+            gseek Alignment: gseek 比对
 
 theme:
   name: material
@@ -95,7 +95,7 @@ nav:
     - JSON Output Contract: reference/json-contract.md
   - Development:
     - development/index.md
-    - gseek Migration: development/gseek-migration.md
+    - gseek Alignment: development/gseek-migration.md
 
 markdown_extensions:
   - md_in_html

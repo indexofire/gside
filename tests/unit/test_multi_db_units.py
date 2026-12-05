@@ -9,7 +9,8 @@ import pytest
 import gside.analysis.ani_identifier as ani
 import gside.analysis.sourmash_identifier as sm
 from gside.analysis._envelope import MethodEnvelope
-from gside.analysis.ani_identifier import AniHit, identify_by_ani
+from gside.analysis.ani_identifier import identify_by_ani
+from gside.engine.types import AniHit
 
 
 def _skani_hit(ref="GCF_A", ani=99.0, af=0.9):

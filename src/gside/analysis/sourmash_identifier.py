@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import csv
 import json
-import logging
-import subprocess
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,8 +18,6 @@ from gside.analysis.species_name import UNKNOWN, apply_species_name, canonical_s
 _FUW_HIGH = 0.90
 _FUW_MEDIUM = 0.70
 _MIXTURE_MEMBER = 0.10
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -48,43 +43,10 @@ def _confidence(ani: float, fuw: float) -> Confidence:
     return Confidence.LOW
 
 
-def _run(cmd: list[str]) -> str:
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-    if result.returncode != 0:
-        raise RuntimeError(f"{cmd[0]} failed: {result.stderr.strip()}")
-    return result.stdout
-
-
-def _gather_rows_legacy(files: Sequence[str | Path], db_zip: Path) -> list[dict[str, Any]]:
-    with tempfile.TemporaryDirectory(prefix="gside-sourmash-") as tmp:
-        work = Path(tmp)
-        sig = work / "query.sig"
-        gather_csv = work / "gather.csv"
-        _run(
-            [
-                "sourmash",
-                "sketch",
-                "dna",
-                "-p",
-                "k=31,scaled=1000",
-                *[str(f) for f in files],
-                "-o",
-                str(sig),
-            ]
-        )
-        try:
-            _run(["sourmash", "gather", str(sig), str(db_zip), "-o", str(gather_csv)])
-        except RuntimeError:
-            return []
-        if not gather_csv.is_file():
-            return []
-        return list(csv.DictReader(gather_csv.read_text().splitlines()))
-
-
 def _gather_and_tax(
     contigs: str | Path | Sequence[str | Path], db_dir: Path
 ) -> list[dict[str, Any]]:
-    from gside.engine.gseek_bridge import engine, log_sourmash_shadow, sourmash_gather
+    from gside.engine.gseek_bridge import sourmash_gather
 
     db_zip = db_dir / "gtdb-reps-k31.zip"
     lineages = db_dir / "lineages.csv"
@@ -93,16 +55,7 @@ def _gather_and_tax(
             f"sourmash GTDB database not found in {db_dir} (run: gside db setup --tier sourmash)"
         )
     files = [contigs] if isinstance(contigs, (str, Path)) else list(contigs)
-
-    def compare(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> bool:
-        log_sourmash_shadow(old, new)
-        return True
-
-    rows = engine().run(
-        lambda: _gather_rows_legacy(files, db_zip),
-        lambda: sourmash_gather(files, db_zip),
-        compare=compare,
-    )
+    rows = sourmash_gather(files, db_zip)
 
     lineage_map = _lineage_map(lineages)
     out: list[dict[str, Any]] = []

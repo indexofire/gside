@@ -335,60 +335,21 @@ def _apply_depth_gate(
     return gate
 
 
-def _legacy_blast_hits(
-    contigs_fasta: str,
-    threads: int,
-    marker_db: MarkerDatabase | None = None,
-) -> list[Any]:
-    from gside.config import which
-    from gside.engine._env import require_bin
-    from gside.engine.backends.blast import BlastBackend
-
-    blastn = require_bin(
-        "blastn",
-        hint="blastn not found — install via pixi (conda) or point GSIDE_PIXI_BIN at a bin dir",
-        resolver=which,
-    )
-
-    if marker_db is not None:
-        db = str(marker_db.ensure_blast_db())
-    else:
-        db = str(SPECIES_DB_DIR / "D1_marker" / "default" / "markers_blastdb")
-    backend = BlastBackend(binary=blastn, threads=threads)
-    return backend.find(
-        query=Path(contigs_fasta),
-        db_path=db,
-        evalue=1e-10,
-        word_size=_MARKER_WORD_SIZE,
-    )
-
-
 def _blast_contigs(
     contigs_fasta: str,
     threads: int = 4,
     marker_db: MarkerDatabase | None = None,
 ) -> list[dict[str, Any]]:
-    from gside.engine.gseek_bridge import blast_hits, engine, log_blast_shadow
+    from gside.engine.gseek_bridge import blast_hits
 
     markers_fasta = marker_db.fasta if marker_db is not None else _MARKERS_FASTA
-
-    def legacy() -> list[Any]:
-        return _legacy_blast_hits(contigs_fasta, threads, marker_db)
-
-    def new() -> list[Any]:
-        return blast_hits(
-            Path(contigs_fasta),
-            markers_fasta,
-            evalue=1e-10,
-            word_size=_MARKER_WORD_SIZE,
-            threads=threads,
-        )
-
-    def compare(old: list[Any], new_hits: list[Any]) -> bool:
-        log_blast_shadow(old, new_hits)
-        return True
-
-    engine_hits = engine().run(legacy, new, compare=compare)
+    engine_hits = blast_hits(
+        Path(contigs_fasta),
+        markers_fasta,
+        evalue=1e-10,
+        word_size=_MARKER_WORD_SIZE,
+        threads=threads,
+    )
 
     hits = []
     for hit in engine_hits:

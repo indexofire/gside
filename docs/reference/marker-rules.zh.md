@@ -557,6 +557,4 @@ BoNT 产毒统一。种级身份基于毒素；染色体背景（肉毒 vs 生�
 1. 将对应基因序列追加到 `markers.fasta`，FASTA 头格式：
    `>gside|db=<database>|gene=<gene>|acc=<accession>|func=<role>|note=<text>`；
    `func` 取 `primary`/`confirm`/`typing`/`virulence`/`control`
-2. 重建 BLAST 库：
-   `makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb`
-3. 运行 `gside scan test.fna -m marker` 验证
+2. 运行 `gside scan test.fna -m marker` 验证（gseek 会自动重建缓存索引）

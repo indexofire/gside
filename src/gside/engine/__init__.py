@@ -1,11 +1,10 @@
-"""Alignment backends for gside's species-identification hot paths.
+"""Shared alignment result types.
 
-Live consumers: :class:`~gside.engine.backends.blast.BlastBackend` (marker),
-:class:`~gside.engine.backends.skani.SkaniBackend` (ani), and
-:class:`~gside.engine.backends.kmer.MashBackend` / ``SourmashBackend``
-(mash / sourmash). Binary discovery and checked subprocess execution
-live in :mod:`gside.engine._env`; :class:`gside.engine.hits.Hit` is the shared
-BLAST row representation.
+All alignment and distance work runs through :mod:`gside.engine.gseek_bridge`.
+This package keeps only the BLAST :class:`~gside.engine.hits.Hit` row and the
+small ``AniHit``/``KmerDistance`` result types in :mod:`gside.engine.types`.
+Binary discovery and checked subprocess execution for tools without a gseek
+adapter (GTDB-Tk) live in :mod:`gside.engine._env`.
 """
 
 from __future__ import annotations

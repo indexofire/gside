@@ -1,6 +1,6 @@
 # 架构
 
-鉴定层级、比对后端与结果契约如何协同工作。
+鉴定层级、gseek 比对适配器与结果契约如何协同工作。
 
 <div class="grid cards" markdown>
 

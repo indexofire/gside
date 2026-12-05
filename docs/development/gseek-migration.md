@@ -1,155 +1,92 @@
-# gseek engine migration
+# gseek alignment
 
-`gside` routes its marker BLAST/FASTQ screening, mash distance, sourmash
-gather, and ani/skani lookup through
-[`gseek`](https://github.com/indexofire/gseek). gseek is a runtime dependency
-and the default engine; `legacy` and `shadow` remain selectable for debugging.
+`gside` performs all alignment and distance work through
+[`gseek`](https://github.com/indexofire/gseek). gseek resolves and invokes the
+underlying tools (`blastn`, `minimap2`, `bwa-mem2`, `bowtie2`, `mash`,
+`sourmash`, `skani`) and returns typed records that gside turns into its own
+result contracts.
 
-## Switch
+There is no `GSIDE_ENGINE` switch, no shadow mode, and no subprocess fallback.
+The former `BlastBackend` / `SkaniBackend` / `MashBackend` / `SourmashBackend`
+implementations were removed. Tools without a gseek adapter (`GTDB-Tk`,
+CheckM2) keep their existing CLI integration.
 
-```bash
-GSIDE_ENGINE=gseek    # default: route all migrated paths through gseek
-GSIDE_ENGINE=legacy   # debug: existing subprocess backends
-GSIDE_ENGINE=shadow   # debug: run both, log differences, return legacy
-```
+## Requirements
 
-`GSIDE_ENGINE` is read per call, so a process can be tested with either mode
-without restarting. Invalid values fail before any tool runs. The selector,
-shadow comparison, and fallback are provided by `gseek.compat.Engine`; legacy
-mode still avoids importing gseek entirely.
+- `gseek >= 0.10.8` (installed with the package);
+- the external tools for the modes you run;
+- databases (`gside db setup`) and, for reads, `minimap2`/`bwa-mem2`/`bowtie2`.
 
-## Legacy and shadow are debug modes
-
-The gseek path is the production default. The dual-path design is retained on
-purpose:
-
-- `legacy` runs the original subprocess implementation for debugging and
-  side-by-side comparisons;
-- every migrated path keeps its legacy implementation and remains usable;
-- `shadow` runs both implementations, logs coarse differences, and returns the
-  legacy result;
-- legacy is the reference for parity tests;
-- modes without a gseek adapter (`gtdbtk`) do not use the
-  switch.
-
-gseek is installed with the package; for local development:
+For gseek development you can point Python at a sibling checkout:
 
 ```bash
-pixi install -e dev
-# or: pip install -e ".[dev]"
-# or, without installing a release:
-PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_parity.py -q
+PYTHONPATH=../gseek/src pixi run -e dev pytest tests/integration/test_gseek_runtime.py -q
 ```
 
-> The mash/sourmash paths require gseek 0.10.0 (`external_reference`). The runtime
-> dependency floor is 0.10.8, published on PyPI:
-> `pip install gseek==0.10.8`. Development/test environments install it
-> through the package dependencies (or the pixi environment); the sibling
-> checkout remains useful for working on gseek itself.
+## Paths
 
-## Migrated paths
-
-| Path | Legacy | gseek |
+| Path | gseek call | Notes |
 | --- | --- | --- |
-| Marker BLAST | `BlastBackend` + `markers_blastdb` | `gseek.align(backend="blast", target=markers.fasta)` |
-| FASTQ marker screening | minimap2 PAF + local aggregation | `gseek.align(backend="minimap2", ...)` + same aggregation |
-| mash (assembly/reads) | `MashBackend` against `mash.msh` | `gseek.distance(backend="mash", external_reference=True)` |
-| sourmash gather | sketch/gather CSV parsing | `gseek.distance(backend="sourmash", external_reference=True)`, one run per query file |
-| ani (skani) | `SkaniBackend` + `panel.sketch` DB | `gseek.distance(backend="skani", external_reference=True)` against the pre-built DB directory |
+| Marker BLAST | `gseek.align(backend="blast", target=markers.fasta)` | `task="blastn"`, `word_size=20`, dust on; gseek builds/reuses the index |
+| FASTQ marker screening | `gseek.align(backend="minimap2"|"bwa-mem2"|"bowtie2")` | one invocation per sample (both mates together), then per-gene aggregation |
+| mash (assembly/reads) | `gseek.distance(backend="mash", external_reference=True)` | external `mash.msh`; reads use gside's `-m 2 -r` sketch flags |
+| sourmash gather | `gseek.distance(backend="sourmash", external_reference=True)` | one run per query file; `threshold_bp=50000` |
+| ani (skani) | `gseek.distance(backend="skani", external_reference=True)` | external pre-built sketch DB directory |
 
-The gseek path deliberately preserves gside semantics:
+gside preserves its historical result semantics:
 
-- coverage is still `aligned_length / length` (not gseek span coverage);
-- screening identity is still `nmatch / alen`, via `record.matches`;
-- BLAST uses `task="megablast"`, `word_size=11`, and dust on to match the
-  historical `blastn` defaults;
-- tool discovery uses the same `GSIDE_PIXI_BIN`/pixi/PATH order.
+- coverage is `aligned_length / length`, not gseek's span coverage;
+- screening identity is `nmatch / alen` via `record.matches` (SAM backends use
+  gseek's NM-derived identity with primary records only);
+- marker BLAST uses the validated `task="blastn"` / `word_size=20` combination
+  (764 genomes, zero verdict or gene-set differences versus `word_size=11`);
+- skani reports the query-side aligned fraction from gseek's `query_fraction`
+  tag and the reference basename;
+- tool discovery uses the same `GSIDE_PIXI_BIN` / pixi / `PATH` order via a
+  shared, cached `gseek.execution.ToolResolver`.
+
+The bridge lives in `src/gside/engine/gseek_bridge.py`; the small shared result
+types are in `src/gside/engine/types.py`.
+
+## Custom marker databases
+
+The marker path aligns directly against the database's `markers.fasta`. A
+pre-built `markers_blastdb` is no longer required, and `metadata.yaml: blast_db`
+is ignored by the adapter (the field is still reported for older databases).
 
 ## Not routed through gseek
 
-All gseek-backed gside modes are migrated (marker, mash, sourmash, ani).
-Modes without a gseek adapter (`gtdbtk`) remain on their
-existing implementations.
+`gtdbtk` and the `validate` command (CheckM2 + GTDB-Tk) have no gseek adapter
+and keep their CLI integration. They are not species-identification alignment
+modes.
 
 ## Verification
 
-- `tests/unit/test_gseek_bridge_units.py`: record mapping, aggregation, mode
-  dispatch, and fake-gseek parameter wiring.
-- `tests/integration/test_gseek_parity.py`: real marker DB/genome comparison
-  against the legacy path, plus FASTQ screening parity. Skipped when gseek is
-  not importable.
+- `tests/unit/test_gseek_bridge_units.py` — record mapping, aggregation,
+  parameter wiring, resolver caching, and error wrapping against fake gseek.
+- `tests/integration/test_gseek_runtime.py` — real marker/panel/mash databases
+  and binaries; skipped when a database or tool is absent.
+- `tests/integration/test_screen_aligners.py` — minimap2 vs bwa-mem2/bowtie2
+  concordance on exact reads.
 
-The same gates apply on `main` (`ruff`, `pyright`, `pytest tests/unit --cov ...`,
-plus integration). The parity test is collected by the default test suite;
-cases that need external binaries skip when those binaries are absent.
+The normal gates are `pixi run -e dev check`, `pixi run -e dev typecheck`,
+`pixi run -e dev cov`, and `mkdocs build --strict`.
 
+## Historical benchmark (legacy removed)
 
-## Local verification (2026-10-24)
+Before the legacy removal, the full dataset (42 labels, 4,178 genomes) was run
+through both implementations with 8 worker processes. Every marker, ANI, mash,
+and sourmash result was identical:
 
-`gside scan -m marker -f json` was run against the tracked N16961 genome and a
-synthetic FASTQ generated from the `inva` marker:
-
-| Input | legacy | gseek | shadow |
-| --- | --- | --- | --- |
-| `GCF_000006745.1` assembly | `Vibrio_cholerae` / high / `ompw` 94.767 / 100.1 | identical | identical |
-| 21 reads covering `inva` | `Salmonella_enterica` / high / `inva` 100.0 / 98.3 | identical | identical |
-| K12 assembly, `-m mash` | `Escherichia_coli` / high / identity 1.0 | identical | identical |
-
-`shadow` produced no difference warnings. Unit suite: 748 passed; integration: 28 passed, 1 skipped
-(with gseek installed; 6 are parity, 22 without gseek); coverage 96.88%.
-
-
-
-## Real-data spot check (`~/temps/test`, 2026-10-24)
-
-Inputs: one RefSeq genome from each of *Acinetobacter baumannii*,
-*Campylobacter coli*, *Escherichia coli*, *Salmonella enterica*, and
-*Shigella flexneri*. Each was run with
-`gside scan <genome> -m marker+mash -f json` under all three engines.
-
-- legacy, gseek, and shadow JSON were **byte-identical** for all five genomes.
-- Example calls remained identical: `A. baumannii` marker `rpob-aba` 99.068 /
-  `oxa51` 97.39, mash 0.978914; `S. flexneri` marker `ipah` 100.0, mash
-  0.993922.
-- A 260,000-read (150 bp, ~10x) FASTQ from *A. baumannii* produced identical
-  marker (`Acinetobacter_baumannii`, high, `rpob-aba` 94.84 / `oxa51` 93.56)
-  and mash (`0.9789136`, high) results in all three modes.
-- ani (skani) on *A. baumannii* and *C. coli*: legacy/gseek/shadow JSON were
-  byte-identical (A. baumannii 98.06 ANI / 85.79 AF; C. coli 99.72 / 98.09).
-- A small sourmash signature DB built from three RefSeq genomes produced
-  identical `species`, `confidence`, `f_unique_weighted`, `ani`, and
-  `gather_partition` for *A. baumannii* and *S. enterica* in all three modes.
-- Full gside GTDB zip (3.7 GB) on *A. baumannii*: legacy and gseek JSON are
-  byte-identical (`species=Acinetobacter_baumannii`, high,
-  `f_unique_weighted=0.5978601252609603`, `ani=98.3`, same two-member
-  partition). gseek explicitly passes `threshold_bp=50000` to match the
-  legacy sourmash CLI default; the initial 50 bp default admitted extra
-  low-weight partitions.
-- The benchmark's **rocksdb directory** (`gtdb-k31.rocksdb`) is accepted by
-  gseek 0.10.0 as an external reference and hashed as a deterministic tree.
-  legacy, gseek, and shadow all returned the same full partition
-  (`Acinetobacter_baumannii`, high, `0.5978601252609603`, ANI 98.3); shadow
-  produced no difference warning.
-
-
-## Full-dataset benchmark (`~/temps/test`)
-
-The actual dataset has **42 labels and 4,178 genomes** (the directory includes
-the `Shigella` genus label). Every genome was run through legacy and gseek for
-all four gseek-backed modes, using 8 worker processes:
-
-| Mode | Runs | Exact same | Errors | Legacy median | gseek median | Speed ratio (median) |
+| Mode | Runs | Exact same | Errors | Legacy median | gseek median | Median ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | marker | 4,178 | 4,178 | 0 | 0.4381s | 0.4480s | 0.978x |
 | ani | 4,178 | 4,178 | 0 | 0.0660s | 0.0748s | 0.882x |
 | mash | 4,178 | 4,178 | 0 | 0.5183s | 0.7013s | 0.739x |
 | sourmash | 4,178 | 4,178 | 0 | 1.6415s | 1.6452s | 0.998x |
 
-Total measured time: legacy 11,309s, gseek 12,183s (gseek ≈ 1.08x slower
-under the parallel benchmark). The 0.6.0 run reuses ToolResolver probes,
-caches reference digests per process, skips manifest/result hashing when not
-needed, and uses mash's direct FASTA query path. The benchmark is wall-clock
-under 8-way load, not an isolated single-core comparison.
-
-Raw rows and the generated report:
-`~/temps/test/results/gseek-full-benchmark-v4/`.
+The batch-throughput follow-up on 50 genomes (10 species x 5) measured
+genomes/s at `-j 8 -t 2`: marker gseek 7.02 vs legacy 7.14, ani 83.7 vs 100,
+mash 4.02 vs 11.95. Marker and ANI are close; mash remains slower because gseek
+serializes part of its batch path. gside caps auto-tuned mash batching at 4 jobs
+until that scaling is fixed.

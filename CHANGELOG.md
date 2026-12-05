@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **Legacy subprocess alignment backends and the `GSIDE_ENGINE` switch.** Marker BLAST, FASTQ screening, mash, sourmash, and skani now run exclusively through gseek (`engine/gseek_bridge.py`). `legacy`/`shadow` modes, `BlastBackend`/`SkaniBackend`/`MashBackend`/`SourmashBackend`, PAF/CSV parsing, and the `markers_blastdb` build path were deleted. `gtdbtk` and `validate` keep their CLI integration because gseek has no adapter for them.
+
 ### Fixed
 
 - GTDB-Tk `classify_wf` now selects the reference package through the `GTDBTK_DATA_PATH` environment variable instead of passing the unsupported `--database` flag; this fixes `scan -m gtdbtk` on GTDB-Tk 2.4–2.6.
@@ -27,7 +31,7 @@
   asset.
 ### Added
 
-- 读段模式可选比对器：`GSIDE_READ_ALIGNER=minimap2`（默认）| `bwa-mem2` | `bowtie2`，或按次传 `identify_multigene(..., aligner=...)`。`bwa-mem2`/`bowtie2` 是 gseek（≥0.10.6）的短读段后端：标记基因索引由 gseek 构建一次并从内容寻址缓存复用，仅统计 primary 比对；gside 没有它们的 legacy 配方，因此 `GSIDE_ENGINE=legacy` 下会给出可操作错误。三个比对器输出同一套逐基因聚合（广度、identity、深度、读段数），规则引擎与阈值不变。
+- 读段模式可选比对器：`GSIDE_READ_ALIGNER=minimap2`（默认）| `bwa-mem2` | `bowtie2`，或按次传 `identify_multigene(..., aligner=...)`。`bwa-mem2`/`bowtie2` 是 gseek（≥0.10.6）的短读段后端：标记基因索引由 gseek 构建一次并从内容寻址缓存复用，仅统计 primary 比对；三个比对器都通过 gseek 运行，不再有 legacy 配方或引擎开关。三个比对器输出同一套逐基因聚合（广度、identity、深度、读段数），规则引擎与阈值不变。
 - `gseek_bridge.aggregate_screen` 新增 `nm_identity` / `primary_only`（仅 SAM 后端启用）：SAM 记录没有 PAF 的 `nmatch`，改用 NM 推导的 identity（`(alen-NM)/alen`，与 `nmatch/alen` 同义）；SAM 的 QNAME 不带 `/1` `/2`，配对读段按 primary 记录数计 reads。minimap2 路径行为不变。
 - 集成测试 `tests/integration/test_screen_aligners.py`：真实 bwa-mem2 / bowtie2 与 minimap2 在精确读段（单端、双端）上逐字段一致；缺工具或 gseek 时自动跳过。
 

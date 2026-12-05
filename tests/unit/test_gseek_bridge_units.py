@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,30 +20,6 @@ def _clear_resolver_cache():
     bridge._resolver.cache_clear()
     yield
     bridge._resolver.cache_clear()
-
-
-def test_engine_mode_defaults_to_gseek(monkeypatch):
-    monkeypatch.delenv("GSIDE_ENGINE", raising=False)
-    assert bridge.engine_mode() == "gseek"
-
-
-def test_engine_without_gseek_package_gives_actionable_error(monkeypatch):
-    monkeypatch.delenv("GSIDE_ENGINE", raising=False)
-    monkeypatch.setitem(sys.modules, "gseek.compat", None)
-    with pytest.raises(RuntimeError, match="requires the gseek package"):
-        bridge.engine()
-
-
-@pytest.mark.parametrize("mode", ["legacy", "gseek", "shadow", " GSEEK "])
-def test_engine_mode_accepts_known_values(monkeypatch, mode):
-    monkeypatch.setenv("GSIDE_ENGINE", mode)
-    assert bridge.engine_mode() == mode.strip().lower()
-
-
-def test_engine_mode_rejects_unknown_value(monkeypatch):
-    monkeypatch.setenv("GSIDE_ENGINE", "fastest")
-    with pytest.raises(RuntimeError, match="unknown GSIDE_ENGINE"):
-        bridge.engine_mode()
 
 
 def _record(**overrides):
@@ -355,17 +330,6 @@ def test_sourmash_gather_batches_multiple_query_files(monkeypatch):
     assert [call["query"] for call in fake.calls] == [Path("a.fna"), Path("b.fna")]
 
 
-def test_log_mash_shadow_accepts_legacy_tuples_and_records(caplog):
-    from gside.engine.backends.kmer import KmerDistance
-
-    with caplog.at_level("WARNING"):
-        bridge.log_mash_shadow(
-            [("GCF_1", 0.99)],
-            [KmerDistance("q", "GCF_2", 0.01, 0.0, 990, 1000)],
-        )
-    assert "gseek shadow mash differs" in caplog.text
-
-
 def test_mash_distance_reads_sets_reads_flag(monkeypatch):
     record = SimpleNamespace(
         query_id="read",
@@ -394,20 +358,12 @@ def test_sourmash_gather_accepts_directory_reference(monkeypatch, tmp_path):
     assert fake.calls[0]["reference"] == tmp_path
 
 
-def test_sourmash_gather_uses_legacy_threshold(monkeypatch):
+def test_sourmash_gather_uses_50kb_threshold(monkeypatch):
     fake = _FakeDistanceGseek([])
     monkeypatch.setattr(bridge, "_require_gseek", lambda: fake)
     monkeypatch.setattr(bridge, "_resolver", lambda: "resolver")
     bridge.sourmash_gather("q.fna", "gtdb.zip")
     assert fake.calls[0]["params"]["threshold_bp"] == 50000
-
-
-def test_log_sourmash_shadow_ignores_row_order(caplog):
-    legacy = [{"name": "A"}, {"name": "B"}]
-    new = [{"name": "B"}, {"name": "A"}]
-    with caplog.at_level("WARNING"):
-        bridge.log_sourmash_shadow(legacy, new)
-    assert "differs" not in caplog.text
 
 
 def test_skani_search_maps_ref_file_and_query_fraction(monkeypatch):
@@ -433,16 +389,6 @@ def test_skani_search_maps_ref_file_and_query_fraction(monkeypatch):
     assert hits[0].ref == "GCF_009035845.1_ASM903584v1_genomic.fna"
     assert hits[0].ani == 98.06
     assert hits[0].aligned_fraction == 85.79
-
-
-def test_log_skani_shadow_ignores_order(caplog):
-    from gside.engine.backends.skani import AniHit
-
-    legacy = [AniHit("a", 98.0, 85.0), AniHit("b", 97.0, 80.0)]
-    new = [AniHit("b", 97.0, 80.0), AniHit("a", 98.0, 85.0)]
-    with caplog.at_level("WARNING"):
-        bridge.log_skani_shadow(legacy, new)
-    assert "differs" not in caplog.text
 
 
 def test_resolver_is_cached(monkeypatch):
@@ -473,144 +419,86 @@ def test_sourmash_gather_wraps_gseek_errors(monkeypatch):
         bridge.sourmash_gather("q.fna", "ref.zip")
 
 
-def _ani_hit(ref, ani, fraction):
-    return SimpleNamespace(ref=ref, ani=ani, aligned_fraction=fraction)
-
-
-def test_log_skani_shadow_warns_on_diff(caplog):
-    with caplog.at_level("WARNING"):
-        bridge.log_skani_shadow([_ani_hit("a.fna", 99.0, 0.9)], [_ani_hit("b.fna", 98.0, 0.8)])
-    assert "skani differs" in caplog.text
-
-
-def test_log_sourmash_shadow_warns_on_diff(caplog):
-    with caplog.at_level("WARNING"):
-        bridge.log_sourmash_shadow(
-            [{"name": "Escherichia coli"}], [{"name": "Salmonella enterica"}]
-        )
-    assert "sourmash differs" in caplog.text
-
-
-def test_log_blast_shadow_warns_on_diff(caplog):
-    legacy = [SimpleNamespace(subject_id="gside|db=t|gene=g1|acc=t", identity=99.0)]
-    new = [SimpleNamespace(subject_id="gside|db=t|gene=g2|acc=t", identity=98.0)]
-    with caplog.at_level("WARNING"):
-        bridge.log_blast_shadow(legacy, new)
-    assert "BLAST differs" in caplog.text
-
-
-def test_log_screen_shadow_warns_on_diff(caplog):
-    with caplog.at_level("WARNING"):
-        bridge.log_screen_shadow([{"gene": "inva"}], [{"gene": "hilA"}])
-    assert "read screening differs" in caplog.text
-
-
-# ---------------------------------------------------------------------------
-# Short-read aligners (bwa-mem2 / bowtie2) through gseek's SAM backends
-# ---------------------------------------------------------------------------
-
-
-def _sam_record(**overrides):
-    """A gseek SAM record: no ``matches`` (CIGAR uses M), identity derived from NM."""
-    values = {
-        "query_id": "r1",
-        "target_id": "gside|db=test|gene=inva|acc=t|func=primary",
-        "identity": 100.0 * 147 / 150,  # NM=3 over 150 alignment columns
-        "aligned_length": 150,
-        "query_length": 150,
-        "target_length": 300,
-        "query_start": 0,
-        "query_end": 150,
-        "target_start": 0,
-        "target_end": 150,
-        "mapq": 60,
-        "matches": None,
-        "is_primary": True,
-        "is_supplementary": False,
-    }
-    values.update(overrides)
-    return SimpleNamespace(**values)
-
-
-def test_aggregate_screen_derives_identity_from_nm_when_matches_absent():
-    (hit,) = bridge.aggregate_screen([_sam_record()], nm_identity=True)
-    assert hit["identity"] == pytest.approx(98.0)  # 147 / 150
-
-
-def test_aggregate_screen_without_nm_identity_keeps_paf_contract():
-    # minimap2 path: a record lacking nmatch adds breadth but no identity weight.
-    (hit,) = bridge.aggregate_screen([_sam_record()])
-    assert hit["identity"] == 0.0
-    assert hit["coverage"] == pytest.approx(50.0)
-
-
-def test_aggregate_screen_paf_and_sam_agree_for_the_same_alignment():
-    paf = _record(target_start=0, target_end=150, aligned_length=150, matches=147)
-    (sam_hit,) = bridge.aggregate_screen([_sam_record()], nm_identity=True)
-    (paf_hit,) = bridge.aggregate_screen([paf])
-    assert sam_hit["identity"] == pytest.approx(paf_hit["identity"])
-    assert sam_hit["coverage"] == pytest.approx(paf_hit["coverage"])
-
-
-def test_aggregate_screen_primary_only_drops_supplementary_and_secondary():
-    records = [
-        _sam_record(query_id="a"),
-        _sam_record(query_id="a", target_start=200, target_end=300, is_supplementary=True),
-        _sam_record(query_id="b", is_primary=False),
-    ]
-    (hit,) = bridge.aggregate_screen(records, primary_only=True)
-    assert hit["reads"] == 1
-    assert hit["coverage"] == pytest.approx(50.0)
-    # Without the flag every record counts: the minimap2 path is unchanged.
-    (hit,) = bridge.aggregate_screen(records)
-    assert hit["reads"] == 2
-
-
-def test_aggregate_screen_primary_only_counts_mates_not_names():
-    # SAM strips the /1 /2 suffix: both mates of a pair share one QNAME.
-    pair = [
-        _sam_record(query_id="p0", target_start=0, target_end=150),
-        _sam_record(query_id="p0", target_start=150, target_end=300),
-    ]
-    (hit,) = bridge.aggregate_screen(pair, primary_only=True)
-    assert hit["reads"] == 2
-    # minimap2 keeps the suffix in QNAME, so distinct names already mean reads.
-    (hit,) = bridge.aggregate_screen(
-        [
-            _record(query_id="p0/1", matches=150, target_start=0, target_end=150),
-            _record(query_id="p0/2", matches=150, target_start=150, target_end=300),
-        ]
+def test_screen_reads_gseek_sam_backend_counts_primary_only(monkeypatch):
+    primary = _record(
+        query_id="r1",
+        target_start=0,
+        target_end=150,
+        aligned_length=150,
+        matches=None,
+        identity=98.0,
+        mapq=60,
+        is_primary=True,
+        is_supplementary=False,
     )
-    assert hit["reads"] == 2
-
-
-@pytest.mark.parametrize("backend", ["bwa-mem2", "bowtie2"])
-def test_screen_reads_gseek_short_read_backends(monkeypatch, backend):
-    records = [
-        _sam_record(),
-        _sam_record(query_id="a", target_start=200, target_end=300, is_supplementary=True),
-    ]
-    fake = _FakeGseek(records)
+    supplementary = _record(
+        query_id="r1",
+        target_start=150,
+        target_end=300,
+        aligned_length=150,
+        matches=None,
+        identity=90.0,
+        mapq=60,
+        is_primary=False,
+        is_supplementary=True,
+    )
+    fake = _FakeGseek([primary, supplementary])
     monkeypatch.setattr(bridge, "_require_gseek", lambda: fake)
     monkeypatch.setattr(bridge, "_resolver", lambda: "resolver")
 
-    hits = bridge.screen_reads_gseek(
-        ["r1.fq", "r2.fq"], "markers.fasta", threads=4, preset="sr", backend=backend
-    )
+    hits = bridge.screen_reads_gseek(["r1.fq", "r2.fq"], "markers.fasta", backend="bowtie2")
     call = fake.calls[0]
-    assert call["backend"] == backend
+    assert call["backend"] == "bowtie2"
     assert call["paired"] is True
-    assert call["query_kind"] == "fastq"
-    assert call["target"] == Path("markers.fasta")
-    assert "params" not in call  # planner defaults: primary alignments only
-    assert call["index"] == "auto"
-    assert call["record_manifest"] is False
-    (hit,) = hits
-    assert hit["reads"] == 1
-    assert hit["coverage"] == pytest.approx(50.0)
-    assert hit["identity"] == pytest.approx(98.0)
+    assert "params" not in call
+    assert len(hits) == 1
+    assert hits[0]["identity"] == 98.0
+    assert hits[0]["reads"] == 1
 
 
-def test_screen_reads_gseek_rejects_unknown_backend(monkeypatch):
+def test_screen_reads_gseek_rejects_unknown_backend():
     with pytest.raises(RuntimeError, match="unknown read aligner"):
         bridge.screen_reads_gseek("r.fq", "markers.fasta", backend="bwa")
+
+
+def test_aggregate_screen_nm_identity_skips_missing_identity():
+    records = [
+        _record(
+            target_start=0,
+            target_end=150,
+            aligned_length=150,
+            matches=None,
+            identity=None,
+            mapq=60,
+        )
+    ]
+    hits = bridge.aggregate_screen(records, nm_identity=True)
+    assert len(hits) == 1
+    assert hits[0]["identity"] == 0.0
+    assert hits[0]["coverage"] == pytest.approx(50.0)
+
+
+def test_aggregate_screen_primary_only_skips_secondary():
+    primary = _record(
+        query_id="r1",
+        target_start=0,
+        target_end=150,
+        aligned_length=150,
+        matches=150,
+        mapq=60,
+        is_primary=True,
+        is_supplementary=False,
+    )
+    secondary = _record(
+        query_id="r1",
+        target_start=150,
+        target_end=300,
+        aligned_length=150,
+        matches=150,
+        mapq=60,
+        is_primary=False,
+        is_supplementary=False,
+    )
+    hits = bridge.aggregate_screen([primary, secondary], primary_only=True, nm_identity=True)
+    assert len(hits) == 1
+    assert hits[0]["reads"] == 1

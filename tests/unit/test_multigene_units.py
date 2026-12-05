@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
-import types
 from pathlib import Path
 
 import pytest
@@ -16,40 +14,6 @@ from gside.analysis.multigene_identifier import (
     _load_rules,
 )
 from gside.marker_db import gene_from_seqid
-
-
-def _completed(stdout: str = "", returncode: int = 0, stderr: str = ""):
-    return types.SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
-
-
-def _blastn_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str) -> Path:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    stub = bin_dir / "blastn"
-    stub.write_text(script)
-    stub.chmod(0o755)
-    monkeypatch.setattr(config, "pixi_path", lambda: str(bin_dir))
-    return stub
-
-
-_HIT_LINE = "\t".join(
-    [
-        "q1",
-        "gside|db=t|gene=g1|acc=x",
-        "99.0",
-        "400",
-        "2",
-        "0",
-        "10",
-        "409",
-        "1",
-        "400",
-        "1e-50",
-        "700",
-        "500",
-        "450",
-    ]
-)
 
 
 class TestDbVersion:
@@ -185,126 +149,51 @@ class TestPriorityDeadCode:
         assert identify_multigene("x.fna").to_dict()["species"] == "X"
 
 
-class TestBlastParsing:
-    def test_short_lines_skipped(self, monkeypatch, tmp_path):
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\nexit 0\n")
-        monkeypatch.setattr(subprocess, "run", lambda *a, **k: _completed(f"short\n{_HIT_LINE}\n"))
-        hits = _blast_contigs("x.fna")
+class TestBlastDelegation:
+    def test_uses_gseek_with_default_marker_db(self, monkeypatch):
+        seen: dict[str, object] = {}
+
+        class _Hit:
+            subject_id = "gside|db=t|gene=g1|acc=x"
+            identity = 99.0
+            subject_coverage = 100.0
+            subject_length = 400
+
+        def fake_blast_hits(query, target, **kwargs):
+            seen.update(query=query, target=target, kwargs=kwargs)
+            return [_Hit()]
+
+        from gside.engine import gseek_bridge
+
+        monkeypatch.setattr(gseek_bridge, "blast_hits", fake_blast_hits)
+        hits = _blast_contigs("x.fna", threads=2)
         assert [h["gene"] for h in hits] == ["g1"]
+        assert seen["query"] == Path("x.fna")
+        assert seen["target"] == mg._MARKERS_FASTA
+        assert seen["kwargs"]["word_size"] == 20
+        assert seen["kwargs"]["evalue"] == 1e-10
+        assert seen["kwargs"]["threads"] == 2
 
-
-class TestBlastFailureSurface:
-    def test_nonzero_exit_raises_runtime_error(self, tmp_path, monkeypatch):
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\necho 'BLAST engine error' >&2\nexit 3\n")
-        with pytest.raises(RuntimeError, match=r"blastn failed \(exit 3\)"):
-            _blast_contigs("x.fna")
-
-    def test_failure_message_carries_stderr(self, tmp_path, monkeypatch):
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\necho 'query file corrupt' >&2\nexit 2\n")
-        with pytest.raises(RuntimeError, match="query file corrupt"):
-            _blast_contigs("x.fna")
-
-    def test_discovery_failure_raises_with_fix_hint(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(config, "pixi_path", lambda: str(tmp_path))
-        monkeypatch.setattr(subprocess, "run", lambda *a, **k: _completed("", 0))
-        with pytest.raises(RuntimeError, match=r"blastn not found.*GSIDE_PIXI_BIN"):
-            _blast_contigs("x.fna")
-
-    def test_stub_hits_still_parsed(self, tmp_path, monkeypatch):
-        _blastn_stub(
-            tmp_path,
-            monkeypatch,
-            "#!/bin/sh\nprintf 'q1\\tgside|db=t|gene=g1|acc=x\\t99.0\\t400\\t2\\t0\\t10\\t409"
-            "\\t1\\t400\\t1e-50\\t700\\t500\\t450\\n'\nexit 0\n",
-        )
-        hits = _blast_contigs("x.fna")
-        assert [h["gene"] for h in hits] == ["g1"]
-
-
-class TestBackendDelegation:
-    def test_routes_through_blast_backend(self, tmp_path, monkeypatch):
-        from gside.engine.backends import blast as blast_mod
-
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\nexit 0\n")
-        calls: dict[str, object] = {}
-
-        class _B:
-            def __init__(self, tool="blastn", threads=4, binary=None):
-                calls["ctor"] = binary
-
-            def find(self, query, db_path, **kw):
-                calls["find"] = (query, db_path, kw)
-                return []
-
-        monkeypatch.setattr(blast_mod, "BlastBackend", _B)
-        _blast_contigs("x.fna")
-        assert calls["ctor"] == str(tmp_path / "bin" / "blastn")
-        query, db_path, kw = calls["find"]
-        assert query == Path("x.fna")
-        assert str(db_path).endswith("markers_blastdb")
-        assert kw["evalue"] == 1e-10
-        assert kw["word_size"] == 20
-
-    def test_custom_marker_db_builds_its_own_blast_db(self, tmp_path, monkeypatch):
-        from gside.engine.backends import blast as blast_mod
+    def test_custom_marker_db_uses_its_fasta(self, tmp_path, monkeypatch):
+        from gside.engine import gseek_bridge
         from gside.marker_db import MarkerDatabase
 
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\nexit 0\n")
         root = tmp_path / "mydb"
         root.mkdir()
         (root / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nACGT\n")
         (root / "marker_rules.yaml").write_text(
             "rules:\n- species: Test_species\n  genes: [g1]\n  min_hits: 1\n"
         )
-        calls: dict[str, object] = {}
+        seen: dict[str, object] = {}
 
-        class _B:
-            def __init__(self, tool="blastn", threads=4, binary=None):
-                calls["ctor"] = binary
+        def fake_blast_hits(query, target, **kwargs):
+            seen["target"] = target
+            return []
 
-            def make_db(self, fasta, prefix):
-                calls["make_db"] = (fasta, prefix)
-                Path(f"{prefix}.nhr").write_bytes(b"")
-                return prefix
-
-            def find(self, query, db_path, **kw):
-                calls["find_db"] = str(db_path)
-                return []
-
-        monkeypatch.setattr(blast_mod, "BlastBackend", _B)
+        monkeypatch.setattr(gseek_bridge, "blast_hits", fake_blast_hits)
         db = MarkerDatabase.from_path(root)
         _blast_contigs("x.fna", 4, db)
-        fasta, prefix = calls["make_db"]
-        assert fasta == root / "markers.fasta"
-        assert str(prefix).startswith(str(root))
-        assert calls["find_db"].startswith(str(root))
-
-    def test_shadow_engine_runs_both_and_compares(self, tmp_path, monkeypatch):
-        import types as _types
-
-        from gside.engine import gseek_bridge
-
-        _blastn_stub(tmp_path, monkeypatch, "#!/bin/sh\nexit 0\n")
-        monkeypatch.setenv("GSIDE_ENGINE", "shadow")
-
-        def hit(subject):
-            return _types.SimpleNamespace(
-                subject_id=subject, identity=99.0, subject_coverage=100.0, subject_length=400
-            )
-
-        monkeypatch.setattr(
-            mg, "_legacy_blast_hits", lambda c, t, db=None: [hit("gside|db=t|gene=g1|acc=x")]
-        )
-        monkeypatch.setattr(
-            gseek_bridge, "blast_hits", lambda q, m, **kw: [hit("gside|db=t|gene=g1|acc=x")]
-        )
-        seen: dict[str, object] = {}
-        monkeypatch.setattr(
-            gseek_bridge, "log_blast_shadow", lambda old, new: seen.update(n=len(new))
-        )
-        hits = _blast_contigs("x.fna")
-        assert [h["gene"] for h in hits] == ["g1"]
-        assert seen == {"n": 1}
+        assert seen["target"] == root / "markers.fasta"
 
 
 class TestMainOutput:

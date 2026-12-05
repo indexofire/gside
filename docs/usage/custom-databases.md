@@ -111,8 +111,7 @@ exact single-database output shape.
 my-markers/
 ├── markers.fasta          # required
 ├── marker_rules.yaml      # required
-├── metadata.yaml          # optional
-└── markers_blastdb.*       # optional; built on first use
+└── metadata.yaml          # optional
 ```
 
 ### `markers.fasta`
@@ -164,8 +163,6 @@ schema: gside.marker-db/1
 name: my_vibrio_panel
 description: In-house Vibrio marker panel
 version: 2026.1
-# Optional relative/absolute BLAST prefix:
-# blast_db: markers_blastdb
 ```
 
 Without `metadata.yaml`, the database name is the directory name and the
@@ -189,27 +186,11 @@ gside db validate my-markers -f json
 
 Exit code is `0` for a valid DB and `1` when errors are reported.
 
-## BLAST database
+## Marker FASTA
 
-The default gseek marker path aligns against `markers.fasta` directly. The
-legacy BLAST path uses `markers_blastdb`; if `markers_blastdb.nhr` / `.nin` is
-missing, gside builds it in the database directory on first use:
-
-```bash
-makeblastdb -in my-markers/markers.fasta -dbtype nucl -out my-markers/markers_blastdb
-```
-
-You can prebuild it (recommended for read-only databases):
-
-```bash
-makeblastdb \
-  -in my-markers/markers.fasta \
-  -dbtype nucl \
-  -out my-markers/markers_blastdb
-```
-
-If the directory is read-only and the database is missing, gside raises an
-actionable error instead of writing outside it.
+The marker path aligns reads or contigs directly against `markers.fasta`; no
+pre-built BLAST index is required. `metadata.yaml` may continue to declare a
+`blast_db` value for older databases, but the gseek adapter ignores it.
 
 ## CLI usage
 
@@ -270,7 +251,6 @@ with `+` when several databases ran), so downstream JSON remains traceable.
   database; `-t/--tier` remains as the legacy spelling.
 - Custom databases do not participate in `db setup` / `db status`; `db list`
   shows named databases, `db validate` checks marker layouts.
-- The default gseek path and the shadow comparison use the same custom FASTA;
-  the legacy BLAST path uses the custom BLAST index.
+- Custom databases are aligned from their `markers.fasta` directly.
 - Marker rules cannot create new algorithm behavior; they only select species
   from gene hits.

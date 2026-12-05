@@ -1,16 +1,15 @@
 # Development
 
-Implementation notes for the engine layer and the gseek migration.
+Implementation notes for the gseek-only alignment layer.
 
 <div class="grid cards" markdown>
 
--   **gseek Migration**
+-   **gseek Alignment**
 
     ---
 
-    Engine selection, legacy/shadow debug modes, migrated paths, and parity
-    verification.
+    The gseek-only architecture, adapter behavior, and verification.
 
-    [gseek migration](gseek-migration.md)
+    [gseek alignment](gseek-migration.md)
 
 </div>

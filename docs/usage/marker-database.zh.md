@@ -32,7 +32,7 @@ gside 是物种鉴定引擎：每条参考均锚定可核查的 NCBI/RefSeq acce
 覆盖到的参考区间并集，identity 与规则阈值完全相同。读段只需约 1× 基因组
 覆盖；详见[鉴定模式](modes.md)。
 
-1. `blastn` 将 contigs 比对到预建的 `markers_blastdb`（evalue 1e-10，词长 11）。
+1. gseek 调用 `blastn` 对 `markers.fasta` 做比对（evalue 1e-10，词长 20）；索引构建一次后缓存复用。
 2. 命中需通过全局阈值：identity >= 85% 且 coverage >= 60%；逐基因最佳命中
    在**通过阈值的命中中**选取，短小的高一致性片段不会挤掉全长匹配。
 3. 每个基因的最佳命中进入物种规则：规则内基因命中数达到 `min_hits` 且
@@ -417,12 +417,5 @@ gside 是物种鉴定引擎：每条参考均锚定可核查的 NCBI/RefSeq acce
 
 编辑 `data/db/D1_marker/default/marker_rules.yaml` 或
 `data/db/D1_marker/cpin/marker_rules.yaml`（字段说明见
-[标记规则](../reference/marker-rules.zh.md)）。哪个数据库的 `markers.fasta`
-发生变化，就重建哪个数据库的 BLAST 库：
-
-```bash
-makeblastdb -in data/db/D1_marker/default/markers.fasta -dbtype nucl \
-  -out data/db/D1_marker/default/markers_blastdb
-makeblastdb -in data/db/D1_marker/cpin/markers.fasta -dbtype nucl \
-  -out data/db/D1_marker/cpin/markers_blastdb
-```
+[标记规则](../reference/marker-rules.zh.md)）。无需手动重建索引：gseek 会对
+`markers.fasta` 做指纹，文件变化时自动刷新缓存索引。

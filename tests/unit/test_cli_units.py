@@ -668,10 +668,9 @@ class TestAutoBatchTuning:
         assert result.exit_code == 0
         assert seen["args"][5:7] == (8, 2)
 
-    def test_gseek_mash_batch_caps_jobs_at_four(self, monkeypatch):
+    def test_mash_batch_caps_jobs_at_four(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
-        monkeypatch.setattr("gside.engine.gseek_bridge.engine_mode", lambda: "gseek")
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
         files = [f"{i}.fna" for i in range(20)]
         result = CliRunner().invoke(main, ["scan", *files, "-m", "mash"])
@@ -687,18 +686,6 @@ class TestAutoBatchTuning:
 
     def test_auto_tune_outside_click_context(self):
         assert cli._auto_tune_scan(("x.fna",), "marker", 1, 4) == (1, 8)
-
-    def test_gseek_mash_engine_probe_failure_caps_jobs(self, monkeypatch):
-        import gside.engine.gseek_bridge as gb
-
-        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
-
-        def boom():
-            raise RuntimeError("gseek unavailable")
-
-        monkeypatch.setattr(gb, "engine_mode", boom)
-        files = tuple(f"{i}.fna" for i in range(20))
-        assert cli._auto_tune_scan(files, "mash", 1, 4) == (4, 2)
 
 
 class TestSpeciesParallelism:

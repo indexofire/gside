@@ -126,30 +126,21 @@ CLI 层字段与错误语义见 [JSON 输出契约](../reference/json-contract.z
 
 每个函数处理一个样本。请在应用层按样本并行，并用 `threads=` 控制单工具线程数。不要在工作线程间共享可变结果对象。
 
-## 引擎选择
+## 比对引擎
 
-已迁移路径可用 `GSIDE_ENGINE` 切换内部实现：
-
-```bash
-GSIDE_ENGINE=gseek    # 默认：在已实现路径使用 gseek
-GSIDE_ENGINE=legacy   # 调试：旧子进程实现
-GSIDE_ENGINE=shadow   # 调试：同时运行、比较并返回 legacy
-```
-
-范围与验证见 [gseek 迁移](../development/gseek-migration.zh.md)。
+所有比对与距离计算均通过 [gseek](../development/gseek-migration.zh.md) 执行；
+没有引擎切换开关或子进程回退。
 
 ## 读段比对器
 
 reads 模式（对 FASTQ 调用 `identify_multigene`）用一个比对器把读段比对到标记基因 FASTA：
 
 ```bash
-GSIDE_READ_ALIGNER=minimap2   # 默认：-x sr / -x map-ont，legacy 配方 + gseek
-GSIDE_READ_ALIGNER=bwa-mem2   # 短读段比对器，仅 gseek 后端
-GSIDE_READ_ALIGNER=bowtie2    # 短读段比对器，仅 gseek 后端
+GSIDE_READ_ALIGNER=minimap2   # 默认：-x sr / -x map-ont
+GSIDE_READ_ALIGNER=bwa-mem2   # 短读段比对器
+GSIDE_READ_ALIGNER=bowtie2    # 短读段比对器
 ```
 
-`identify_multigene(..., aligner="bwa-mem2")` 可按次覆盖该变量。`bwa-mem2` 与
-`bowtie2` 只作为 gseek 后端存在：gseek 只构建一次标记基因索引，并从内容寻址缓存
-（`GSEEK_CACHE_DIR`）复用；在 `GSIDE_ENGINE=legacy` 下会拒绝运行。任何比对器都向
-规则引擎输出同一套逐基因聚合（广度、identity、深度、读段数），因此无论选哪个，阈值的
-含义都相同。
+`identify_multigene(..., aligner="bwa-mem2")` 可按次覆盖该变量。gseek 只构建一次
+标记基因索引，并从内容寻址缓存（`GSEEK_CACHE_DIR`）复用。任何比对器都向规则引擎输出
+同一套逐基因聚合（广度、identity、深度、读段数），因此无论选哪个，阈值的含义都相同。

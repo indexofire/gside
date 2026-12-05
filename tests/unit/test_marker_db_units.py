@@ -253,22 +253,6 @@ def test_validate_rejects_db_without_sequences_or_rules(tmp_path: Path) -> None:
     assert any("contains no rules" in err for err in MarkerDatabase.from_path(no_rules).validate())
 
 
-def test_ensure_blast_db_reuses_existing_index(tmp_path: Path) -> None:
-    root = _db(tmp_path / "db")
-    (root / "markers_blastdb.nhr").write_bytes(b"")
-    db = MarkerDatabase.from_path(root)
-    assert db.ensure_blast_db() == root / "markers_blastdb"
-
-
-def test_ensure_blast_db_requires_writable_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    db = MarkerDatabase.from_path(_db(tmp_path / "db"))
-    monkeypatch.setattr(marker_db.os, "access", lambda path, mode: False)
-    with pytest.raises(RuntimeError, match="not writable"):
-        db.ensure_blast_db()
-
-
 def test_content_version_unreadable_files_is_unknown(tmp_path: Path) -> None:
     assert marker_db._content_version(tmp_path / "x", tmp_path / "y") == "unknown"
 
@@ -278,3 +262,7 @@ def test_default_marker_db_prefers_explicit_path(tmp_path: Path) -> None:
     db = marker_db.default_marker_db(root)
     assert db.custom is True
     assert db.name == "explicit_db"
+
+
+def test_gene_from_seqid_pipe_header_without_gene_returns_first_token():
+    assert marker_db.gene_from_seqid("gside|db=x|acc=y note") == "gside|db=x|acc=y"

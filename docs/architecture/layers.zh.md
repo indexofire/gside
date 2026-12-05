@@ -7,7 +7,7 @@ gside 是独立的物种鉴定引擎，直接调用底层生信工具：
 ```
 底层生信工具   blastn · skani · mash · sourmash
                    ↑
-gside            物种鉴定引擎：marker 组合规则 + ANI 多后端 + 层级仲裁
+gside            物种鉴定引擎：marker 组合规则 + ANI 方法 + 层级仲裁
 ```
 
 ## 内部结构
@@ -19,13 +19,11 @@ gside/
 │   ├── config.py           运行时配置（数据目录/二进制发现）
 │   ├── db.py               数据库管理（status/setup/list）
 │   ├── db_registry.py      按层解析命名数据库（-d）
-│   ├── engine/             分析层实际调用的比对后端
-│   │   ├── _env.py         二进制发现 + 受检子进程执行
+│   ├── engine/             仅使用 gseek 的比对层
+│   │   ├── gseek_bridge.py gseek.align / gseek.distance 适配器
+│   │   ├── types.py        AniHit / KmerDistance 结果行
 │   │   ├── hits.py         统一 Hit 数据类（BLAST tabular）
-│   │   └── backends/
-│   │       ├── blast.py    blastn（marker 层）
-│   │       ├── skani.py    ANI 搜索（ani 层）
-│   │       └── kmer.py     mash + sourmash 后端
+│   │   └── _env.py         二进制发现 + 受检子进程（GTDB-Tk）
 │   └── analysis/
 │       ├── multigene_identifier.py   L1 靶基因组合
 │       ├── ani_identifier.py         L2 ANI（ani/mash）
@@ -36,7 +34,7 @@ gside/
 │       └── _thresholds.py            共享 ANI 置信度阈值
 ├── data/
 │   └── db/                 按层分目录（D1..D5）
-│       ├── D1_marker/      标记规则 + fasta + BLAST 库（git 跟踪）
+│       ├── D1_marker/      标记规则 + fasta（git 跟踪）
 │       ├── D2_ani/         skani sketch + 基因组（gitignored）+ manifests/（跟踪的配方）
 │       ├── D3_mash/        mash sketch（gitignored）
 │       ├── D4_sourmash/    GTDB reps k=31 + lineages（db setup 安装）

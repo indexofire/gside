@@ -640,6 +640,5 @@ Then:
 1. Append corresponding gene sequences to `markers.fasta`
    (format: `>gside|db=<database>|gene=<gene>|acc=<accession>|func=<role>|note=<text>`;
    `func` is `primary`/`confirm`/`typing`/`virulence`/`control`)
-2. Rebuild BLAST database:
-   `makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb`
-3. Run `gside scan test.fna -m marker` to verify
+2. Run `gside scan test.fna -m marker` to verify (gseek rebuilds its cached
+   index automatically)

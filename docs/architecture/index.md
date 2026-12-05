@@ -1,7 +1,7 @@
 # Architecture
 
-How the identification layers, alignment backends, and result contracts fit
-together.
+How the identification layers, gseek alignment adapters, and result
+contracts fit together.
 
 <div class="grid cards" markdown>
 

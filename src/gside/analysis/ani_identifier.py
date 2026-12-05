@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +12,7 @@ from gside.analysis._envelope import MethodEnvelope
 from gside.analysis._thresholds import Confidence, ani_confidence
 from gside.analysis.read_screening import is_fastq
 from gside.analysis.species_name import apply_species_name
-from gside.engine.backends.skani import AniHit
+from gside.engine.types import AniHit
 
 _TIER_BY_MODE = {
     "ani": "D2_ani",
@@ -34,136 +33,30 @@ class AniIdResult(MethodEnvelope):
     pass
 
 
-def _hits_from_rows(rows: list[tuple[str, float, float]]) -> list[AniHit]:
-    return [AniHit(ref=r, ani=a, aligned_fraction=af) for r, a, af in rows]
-
-
-def _skani_search_legacy(query: str | Path, db: Path, threads: int) -> list[AniHit]:
-    from gside.engine.backends.skani import SkaniBackend
-
-    return SkaniBackend(threads=threads).search(Path(query), db)
-
-
 def _skani_search(query: str | Path, db: Path, threads: int = 4) -> list[AniHit]:
-    from gside.engine.gseek_bridge import engine, log_skani_shadow, skani_search
+    from gside.engine.gseek_bridge import skani_search
 
-    def legacy() -> list[AniHit]:
-        return _skani_search_legacy(query, db, threads)
-
-    def compare(old: list[AniHit], new: list[AniHit]) -> bool:
-        log_skani_shadow(old, new)
-        return True
-
-    return engine().run(
-        legacy,
-        lambda: skani_search(query, db, threads=threads),
-        compare=compare,
-    )
-
-
-def _mash_dist_legacy(query: str | Path, msh: Path, threads: int) -> list[tuple[str, float]]:
-    from gside.config import which
-    from gside.engine._env import require_bin
-    from gside.engine.backends.kmer import MashBackend
-
-    mash = require_bin(
-        "mash",
-        hint="mash not found — install via pixi (conda) or point GSIDE_PIXI_BIN at a bin dir",
-        resolver=which,
-    )
-    # mash CLI is `dist <reference> <query>`: output column 0 carries the
-    # reference (sketch DB genome) IDs, so the sketch goes in the first slot.
-    # MashBackend.distance() places its first positional there; max_distance=1.0
-    # is mash's own default cutoff, i.e. no extra filtering vs. a bare `mash dist`.
-    results = MashBackend(binary=mash, threads=threads).distance(
-        Path(msh), Path(query), max_distance=1.0
-    )
-    return [(r.reference_id, 1.0 - r.distance) for r in results]
+    return skani_search(query, db, threads=threads)
 
 
 def _mash_dist(query: str | Path, msh: Path, threads: int = 4) -> list[tuple[str, float]]:
-    from gside.engine.gseek_bridge import engine, log_mash_shadow, mash_distance
+    from gside.engine.gseek_bridge import mash_distance
 
-    # Read sketches are still produced by the legacy ``-m 2 -r`` path; only a
-    # sequence query (assembly FASTA) is handed to gseek.
-    if Path(query).suffix.lower() == ".msh":
-        return _mash_dist_legacy(query, msh, threads)
-
-    def legacy() -> list[tuple[str, float]]:
-        return _mash_dist_legacy(query, msh, threads)
-
-    def new() -> list[tuple[str, float]]:
-        return [
-            (hit.reference_id, 1.0 - hit.distance)
-            for hit in mash_distance(query, msh, threads=threads, max_distance=1.0)
-        ]
-
-    def compare(old: list[tuple[str, float]], new_rows: list[tuple[str, float]]) -> bool:
-        from gside.engine.backends.kmer import KmerDistance
-
-        log_mash_shadow(
-            old,
-            [KmerDistance("q", ref, 1.0 - identity, 0.0, 0, 0) for ref, identity in new_rows],
-        )
-        return True
-
-    return engine().run(legacy, new, compare=compare)
-
-
-def _mash_dist_reads_legacy(
-    reads: str | Path | Sequence[str | Path], msh: Path, threads: int
-) -> list[tuple[str, float]]:
-    """Sketch FASTQ reads (error-filtered) and compare against the mash DB.
-
-    ``-m 2`` drops single-copy k-mers (sequencing errors) and ``-r`` estimates
-    genome size from k-mer content so p-values stay meaningful. Mash then
-    compares a read sketch to the reference sketch: valid for species-level
-    calls at >=10x coverage, but strain-level hits are unreliable and the
-    distance inflates with coverage/error rate (Mash paper; mash docs).
-    """
-    from gside.config import which
-    from gside.engine._env import require_bin, run_checked
-
-    mash = require_bin(
-        "mash",
-        hint="mash not found — install via pixi (conda) or point GSIDE_PIXI_BIN at a bin dir",
-        resolver=which,
-    )
-    files = [reads] if isinstance(reads, (str, Path)) else list(reads)
-    with tempfile.TemporaryDirectory(prefix="gside-mash-") as tmp:
-        sketch = Path(tmp) / "reads.msh"
-        run_checked(
-            [mash, "sketch", "-m", "2", "-r", "-o", str(sketch), *[str(f) for f in files]],
-            timeout=3600,
-            name="mash sketch failed",
-        )
-        return _mash_dist(sketch, msh, threads)
+    return [
+        (hit.reference_id, 1.0 - hit.distance)
+        for hit in mash_distance(query, msh, threads=threads, max_distance=1.0)
+    ]
 
 
 def _mash_dist_reads(
     reads: str | Path | Sequence[str | Path], msh: Path, threads: int = 4
 ) -> list[tuple[str, float]]:
-    from gside.engine.gseek_bridge import engine, log_mash_shadow, mash_distance_reads
+    from gside.engine.gseek_bridge import mash_distance_reads
 
-    def legacy() -> list[tuple[str, float]]:
-        return _mash_dist_reads_legacy(reads, msh, threads)
-
-    def new() -> list[tuple[str, float]]:
-        return [
-            (hit.reference_id, 1.0 - hit.distance)
-            for hit in mash_distance_reads(reads, msh, threads=threads, max_distance=1.0)
-        ]
-
-    def compare(old: list[tuple[str, float]], new_rows: list[tuple[str, float]]) -> bool:
-        from gside.engine.backends.kmer import KmerDistance
-
-        log_mash_shadow(
-            old,
-            [KmerDistance("q", ref, 1.0 - identity, 0.0, 0, 0) for ref, identity in new_rows],
-        )
-        return True
-
-    return engine().run(legacy, new, compare=compare)
+    return [
+        (hit.reference_id, 1.0 - hit.distance)
+        for hit in mash_distance_reads(reads, msh, threads=threads, max_distance=1.0)
+    ]
 
 
 def _mash_species(ref_id: str) -> str:

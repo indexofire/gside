@@ -296,11 +296,6 @@ Edit `data/db/D1_marker/default/marker_rules.yaml`:
   exclude_genes: [some_cross_reactive_gene]
 ```
 
-Then rebuild the BLAST database:
-
-```bash
-cd data/db/D1_marker/default
-makeblastdb -in markers.fasta -dbtype nucl -out markers_blastdb
-```
-
-No code changes required — rules are data.
+No index rebuild is required: gseek fingerprints `markers.fasta` and refreshes
+its cached BLAST index automatically. No code changes required — rules are
+data.
