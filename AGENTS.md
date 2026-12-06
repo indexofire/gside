@@ -110,7 +110,7 @@ CI (`.github/workflows/test.yml`, pip channel): ruff check + format --check,
 `pyright src/gside/` (must stay zero), `pytest -q --cov=src/gside`.
 Binary-needing tests skip gracefully without conda tools; full runs happen
 in the pixi dev env locally.
-Baseline (2026-12-06): **952 tests** (unit + integration, DBs provisioned),
+Baseline (2026-12-06): **955 tests** (unit + integration, DBs provisioned),
 total coverage **100%** after the gseek-only cleanup. Local coverage must never
 drop below its last high-water mark (100 with `D2_ani`/`D3_mash` provisioned;
 CI without the gitignored databases sits lower but above the 95 floor).

@@ -197,11 +197,35 @@ environment variables:
 | Database | Download | On disk | Runtime | Env var |
 |---|---|---|---|---|
 | CheckM2 (v1.1.0) | ~1.7GB | ~3GB | modest (DIAMOND) | `CHECKM2DB` → `.../uniref100.KO.1.dmnd` |
-| GTDB-Tk R232 | ~57GB | ~98GB | ~140GB RAM (bacteria) | `GTDBTK_DATA_PATH` → DB directory |
+| GTDB-Tk R232 | ~57GB | ~98GB | ~15GB per `classify_wf` process (observed gplace peak; the 140GB figure is a conservative full-tree recommendation) | `GTDBTK_DATA_PATH` → DB directory |
 
 `gside validate` reads `GTDBTK_DATA_PATH` directly. Registering a D5
 database is for `gside scan -m gtdbtk`; it does not change `validate`'s
 database selection.
+
+### Binaries: pixi vs existing environments
+
+`gside validate` shells out to `checkm2` and `gtdbtk`; neither is in gside's
+default pixi manifest. Two supported setups:
+
+1. Add them to a pixi environment (a separate feature is safer because both
+   pull large dependency trees):
+   ```bash
+   pixi add checkm2
+   pixi add gtdbtk
+   ```
+2. Reuse existing conda/mamba environments through gside's binary discovery:
+   ```bash
+   export GSIDE_PIXI_BIN=/path/to/gtdbtk/bin:/path/to/checkm2/bin
+   export PATH=/path/to/gtdbtk/bin:/path/to/checkm2/bin:$PATH
+   ```
+   `GSIDE_PIXI_BIN` is a colon-separated prefix list; the `PATH` entry lets
+   GTDB-Tk/CheckM2 find their helper binaries (pplacer/gplace, diamond,
+   prodigal, …).
+
+`validate` selects databases **only** through `CHECKM2DB` and
+`GTDBTK_DATA_PATH`/`GTDBDB`; a D5_gtdbtk registration is for
+`scan -m gtdbtk` and is not consulted here.
 
 ### CheckM2
 

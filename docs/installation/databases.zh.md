@@ -183,10 +183,31 @@ gside db list
 | 数据库 | 下载 | 磁盘 | 运行内存 | 环境变量 |
 |---|---|---|---|---|
 | CheckM2（v1.1.0） | ~1.7GB | ~3GB | 中等（DIAMOND） | `CHECKM2DB` → `.../uniref100.KO.1.dmnd` |
-| GTDB-Tk R232 | ~57GB | ~98GB | ~140GB RAM（细菌） | `GTDBTK_DATA_PATH` → 数据库目录 |
+| GTDB-Tk R232 | ~57GB | ~98GB | 每个 `classify_wf` 进程约 15GB（实测 gplace 峰值；140GB 是保守的全树建议值） | `GTDBTK_DATA_PATH` → 数据库目录 |
 
 `gside validate` 直接读取 `GTDBTK_DATA_PATH`。注册 D5 数据库是给
 `gside scan -m gtdbtk` 用的，不会改变 `validate` 的数据库选择。
+
+### 程序：pixi 环境或已有 conda 环境
+
+`gside validate` 通过子进程调用 `checkm2` 和 `gtdbtk`，两者都不在 gside
+默认 pixi manifest 中。两种可用方式：
+
+1. 加进 pixi 环境（建议独立 feature，因为两者依赖树都很大）：
+   ```bash
+   pixi add checkm2
+   pixi add gtdbtk
+   ```
+2. 复用已有的 conda/mamba 环境，通过 gside 的二进制发现路径：
+   ```bash
+   export GSIDE_PIXI_BIN=/path/to/gtdbtk/bin:/path/to/checkm2/bin
+   export PATH=/path/to/gtdbtk/bin:/path/to/checkm2/bin:$PATH
+   ```
+   `GSIDE_PIXI_BIN` 是冒号分隔的前缀列表；`PATH` 让 GTDB-Tk/CheckM2 找到
+   自己的辅助程序（pplacer/gplace、diamond、prodigal 等）。
+
+`validate` 只通过 `CHECKM2DB` 和 `GTDBTK_DATA_PATH`/`GTDBDB` 选择数据库；
+D5_gtdbtk 注册只用于 `scan -m gtdbtk`，这里不会读取。
 
 ### CheckM2
 

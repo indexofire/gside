@@ -146,15 +146,18 @@ def _run_checkm2(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[
         return result
 
     result["version"] = _tool_version(checkm2)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    tsv_path = output_dir / "checkm2_results.tsv"
+    checkm2_dir = output_dir / "checkm2"
+    if checkm2_dir.exists():
+        shutil.rmtree(checkm2_dir, ignore_errors=True)
+    checkm2_dir.mkdir(parents=True, exist_ok=True)
+    tsv_path = checkm2_dir / "quality_report.tsv"
     cmd = [
         checkm2,
         "predict",
         "--input",
         contigs_path,
-        "--output",
-        str(tsv_path),
+        "--output-directory",
+        str(checkm2_dir),
         "--database_path",
         str(CHECKM2_DB),
         "--threads",
@@ -178,7 +181,7 @@ def _run_checkm2(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[
         )
         return result
     if not tsv_path.is_file():
-        result.update(status=ToolStatus.FAILED, error="CheckM2 produced no checkm2_results.tsv")
+        result.update(status=ToolStatus.FAILED, error="CheckM2 produced no quality_report.tsv")
         return result
 
     row = _parse_tsv_row(tsv_path)
@@ -213,7 +216,7 @@ def _run_gtdbtk(contigs_path: str, output_dir: Path, threads: int = 4) -> dict[s
     result["version"] = _tool_version(gtdbtk)
     genome_dir = output_dir / "gtdb_genomes"
     genome_dir.mkdir(parents=True, exist_ok=True)
-    genome_file = genome_dir / "query.fasta"
+    genome_file = genome_dir / "query.fna"
     genome_file.write_text(Path(contigs_path).read_text())
     out_dir = output_dir / "gtdb_output"
     cmd = [

@@ -69,8 +69,11 @@ class TestCheckm2:
         self._ready(monkeypatch, tmp_path)
 
         def fake(cmd, **kwargs):
-            out = Path(cmd[cmd.index("--output") + 1])
-            out.write_text("Name\tCompleteness\tContamination\ng1\t99.0\t1.0\n")
+            out = Path(cmd[cmd.index("--output-directory") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "quality_report.tsv").write_text(
+                "Name\tCompleteness\tContamination\ng1\t99.0\t1.0\n"
+            )
             return _completed()
 
         monkeypatch.setattr(tv.subprocess, "run", fake)
@@ -79,6 +82,23 @@ class TestCheckm2:
         assert result["completeness"] == 99.0
         assert result["contamination"] == 1.0
         assert result["version"] == "1.0.2"
+
+    def test_rerun_clears_existing_checkm2_directory(self, tmp_path, monkeypatch):
+        self._ready(monkeypatch, tmp_path)
+        stale = tmp_path / "o" / "checkm2" / "stale.txt"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("old")
+
+        def fake(cmd, **kwargs):
+            out = Path(cmd[cmd.index("--output-directory") + 1])
+            assert not stale.exists()
+            (out / "quality_report.tsv").write_text(
+                "Name\tCompleteness\tContamination\ng1\t99.0\t1.0\n"
+            )
+            return _completed()
+
+        monkeypatch.setattr(tv.subprocess, "run", fake)
+        assert _run_checkm2("x.fna", tmp_path / "o")["status"] == "ok"
 
     def test_nonzero_exit(self, tmp_path, monkeypatch):
         self._ready(monkeypatch, tmp_path)
@@ -94,14 +114,17 @@ class TestCheckm2:
         monkeypatch.setattr(tv.subprocess, "run", lambda *a, **k: _completed())
         result = _run_checkm2("x.fna", tmp_path)
         assert result["status"] == "failed"
-        assert "no checkm2_results.tsv" in result["error"]
+        assert "no quality_report.tsv" in result["error"]
 
     def test_non_numeric_report(self, tmp_path, monkeypatch):
         self._ready(monkeypatch, tmp_path)
 
         def fake(cmd, **kwargs):
-            out = Path(cmd[cmd.index("--output") + 1])
-            out.write_text("Name\tCompleteness\tContamination\ng1\tbad\tbad\n")
+            out = Path(cmd[cmd.index("--output-directory") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "quality_report.tsv").write_text(
+                "Name\tCompleteness\tContamination\ng1\tbad\tbad\n"
+            )
             return _completed()
 
         monkeypatch.setattr(tv.subprocess, "run", fake)
@@ -337,7 +360,9 @@ class TestRunnerFailures:
         monkeypatch.setattr(tv, "_tool_version", lambda binary: "")
 
         def fake(cmd, **kwargs):
-            Path(cmd[cmd.index("--output") + 1]).write_text("Name\tCompleteness\n")
+            out = Path(cmd[cmd.index("--output-directory") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "quality_report.tsv").write_text("Name\tCompleteness\n")
             return _completed()
 
         monkeypatch.setattr(tv.subprocess, "run", fake)
@@ -375,3 +400,46 @@ class TestRunnerFailures:
         result = tv._run_gtdbtk(str(tmp_path / "q.fna"), tmp_path / "o")
         assert result["status"] == "failed"
         assert "no classification" in result["note"]
+
+
+class TestValidateCommandContracts:
+    def test_checkm2_uses_output_directory(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(tv, "CHECKM2_DB", tmp_path / "db")
+        monkeypatch.setattr(tv, "_find_tool", lambda name: "/bin/checkm2")
+        monkeypatch.setattr(tv, "_tool_version", lambda binary: "1.1.0")
+        seen = {}
+
+        def fake(cmd, **kwargs):
+            seen["cmd"] = cmd
+            out = Path(cmd[cmd.index("--output-directory") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "quality_report.tsv").write_text(
+                "Name\tCompleteness\tContamination\ng1\t99.0\t1.0\n"
+            )
+            return _completed()
+
+        monkeypatch.setattr(tv.subprocess, "run", fake)
+        assert _run_checkm2("x.fna", tmp_path / "o")["status"] == "ok"
+        assert "--output-directory" in seen["cmd"]
+        assert "--output" not in seen["cmd"]
+
+    def test_gtdbtk_query_uses_fna_extension(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(tv, "GTDB_DB", tmp_path / "db")
+        monkeypatch.setattr(tv, "_find_tool", lambda name: "/bin/gtdbtk")
+        monkeypatch.setattr(tv, "_tool_version", lambda binary: "2.9.0")
+        (tmp_path / "q.fna").write_text(">q\nACGT\n")
+        seen = {}
+
+        def fake(cmd, **kwargs):
+            genome_dir = Path(cmd[cmd.index("--genome_dir") + 1])
+            seen["files"] = [p.name for p in genome_dir.iterdir()]
+            out = Path(cmd[cmd.index("--out_dir") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "gtdbtk.bac120.summary.tsv").write_text(
+                "user_genome\tclassification\nquery\td__Bacteria;s__X\n"
+            )
+            return _completed()
+
+        monkeypatch.setattr(tv.subprocess, "run", fake)
+        assert _run_gtdbtk(str(tmp_path / "q.fna"), tmp_path / "o")["status"] == "ok"
+        assert seen["files"] == ["query.fna"]
