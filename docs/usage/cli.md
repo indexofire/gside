@@ -82,10 +82,11 @@ the arbitrated winner in `species` and expose the competing labels in
 | `--marker-db` | option | — | Custom marker DB directory (`markers.fasta` + `marker_rules.yaml`); alias for `-d marker:PATH`; see [Custom databases](custom-databases.md) |
 | `-f`, `--format` | option | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`, `--output PATH` | option | stdout | Write the report to PATH; every format (json/tsv/csv/md) streams as samples complete |
-| `-j`, `--jobs N` | option | `1` | Concurrent inputs; for multi-file marker/ani/mash runs it is auto-tuned to `cpu_count / threads` (cap 8; gseek mash cap 4) when omitted |
-| `-t`, `--threads N` | option | `4` | Threads per tool invocation; marker/ani/mash auto-use 8 for one input and 2 for batches when omitted |
+| `-j`, `--jobs N` | option | `1` | Concurrent inputs; multi-file marker/ani/mash auto-tune by CPU (cap 8; gseek mash cap 4); gtdbtk is memory-aware (~20GB/job, cap 4) |
+| `-t`, `--threads N` | option | `4` | Threads per tool invocation; marker/ani/mash auto-use 8 single / 2 batch; gtdbtk auto-uses 4 |
 | `-n`, `--no-header` | option | off | Suppress the header row (tsv/csv/md) |
 | `-a`, `--auto-setup` | option | off | Install a missing database layer, then retry that method once |
+| `--gtdbtk-ncbi-metadata PATH` | option | — | GTDB `bac120_metadata.tsv.gz` (or `ar53_*`) for GTDB-Tk's `gtdb_to_ncbi_majority_vote`; adds `ncbi_classification`/`ncbi_species` to the gtdbtk result |
 
 With more than one sample on a TTY, a progress bar is drawn on stderr. Streamed
 rows are handed to that bar: it is suspended for each write and redrawn
@@ -101,6 +102,9 @@ gside scan contigs.fna                      # marker
 gside scan contigs.fna -m ani -f csv
 gside scan contigs.fna -m marker+sourmash
 gside scan *.fna -m marker -j 8 -o results.tsv
+
+# GTDB-Tk + NCBI translation (needs the GTDB metadata file)
+gside scan contigs.fna -m gtdbtk --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
 
 # Isolate reads: mates are auto-grouped into ONE sample
 gside scan sample_R1.fq sample_R2.fq -m marker

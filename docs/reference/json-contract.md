@@ -242,6 +242,16 @@ to `strain`.
 Species-group placeholders (`Campylobacter sp.`) and `Unknown` are emitted as
 `Unknown`.
 
+## gtdbtk-Specific Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `result.classification` | str | GTDB lineage from `gtdbtk.*.summary.tsv` |
+| `result.ncbi_classification` | str | Optional NCBI majority-vote lineage (`--gtdbtk-ncbi-metadata`) |
+| `result.ncbi_species` | str | Canonical `Genus_species` derived from the NCBI lineage |
+| `result.ncbi_error` | str | Optional translator error; the GTDB call is still returned |
+| `database.version` | str | GTDB release (`R232`) from `metadata.yaml` or the data's `metadata/metadata.txt` |
+
 ## ANI-Specific Fields (ani / mash)
 
 | Field | Type | Description |

@@ -227,6 +227,16 @@ marker 注册标签本身即契约形式：`Salmonella_enterica`、
 文本绝不拼进 `species`（点号会破坏下游匹配），统一放入 `strain`。
 种组占位（`Campylobacter sp.`）与 `Unknown` 一律输出 `Unknown`。
 
+## gtdbtk 方法特有字段
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `result.classification` | str | `gtdbtk.*.summary.tsv` 中的 GTDB 谱系 |
+| `result.ncbi_classification` | str | 可选的 NCBI 多数投票谱系（`--gtdbtk-ncbi-metadata`） |
+| `result.ncbi_species` | str | 从 NCBI 谱系得到的规范 `Genus_species` |
+| `result.ncbi_error` | str | 可选翻译错误；GTDB 判定仍保留 |
+| `database.version` | str | GTDB release（如 `R232`），来自 `metadata.yaml` 或数据的 `metadata/metadata.txt` |
+
 ## ANI 方法特有字段（ani / mash）
 
 | 字段 | 类型 | 说明 |

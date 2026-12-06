@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -682,6 +683,41 @@ class TestAutoBatchTuning:
         result = CliRunner().invoke(main, ["scan", *files, "-m", "mash"])
         assert result.exit_code == 0
         assert seen["args"][5:7] == (4, 2)
+
+    def test_gtdbtk_single_uses_four_threads(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        result = CliRunner().invoke(main, ["scan", "x.fna", "-m", "gtdbtk"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (1, 4)
+
+    def test_gtdbtk_batch_is_memory_aware(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+        monkeypatch.setattr(cli, "_available_memory_gb", lambda: 48.0)
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        files = [f"{i}.fna" for i in range(10)]
+        result = CliRunner().invoke(main, ["scan", *files, "-m", "gtdbtk"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (2, 4)
+
+    def test_gtdbtk_batch_falls_back_to_one_job_without_meminfo(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+        monkeypatch.setattr(cli, "_available_memory_gb", lambda: None)
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        result = CliRunner().invoke(main, ["scan", "a.fna", "b.fna", "-m", "gtdbtk"])
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (1, 4)
+
+    def test_gtdbtk_explicit_jobs_and_threads_win(self, monkeypatch):
+        seen = {}
+        monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
+        result = CliRunner().invoke(
+            main, ["scan", "a.fna", "b.fna", "-m", "gtdbtk", "-j", "1", "-t", "2"]
+        )
+        assert result.exit_code == 0
+        assert seen["args"][5:7] == (1, 2)
 
     def test_explicit_jobs_and_threads_are_honoured(self, monkeypatch):
         seen = {}
@@ -1577,3 +1613,123 @@ class TestDbIndexErrors:
         result = CliRunner().invoke(main, ["db", "index", "-d", "sourmash"])
         assert result.exit_code == 2
         assert "supports only" in result.output
+
+
+class TestGtdbtkNcbiMetadata:
+    def test_option_is_forwarded(self, monkeypatch, tmp_path):
+        import gside.analysis.gtdbtk_identifier as gmod
+
+        metadata = tmp_path / "bac120_metadata.tsv.gz"
+        metadata.write_bytes(b"x")
+        seen = {}
+
+        def fake(contigs, threads=4, db_dir=None, dbs=None, ncbi_metadata=None):
+            seen["ncbi_metadata"] = ncbi_metadata
+            return _FakeResult("Sarcina_perfringens", "high")
+
+        monkeypatch.setattr(gmod, "identify_by_gtdbtk", fake)
+        result = CliRunner().invoke(
+            main,
+            ["scan", "x.fna", "-m", "gtdbtk", "--gtdbtk-ncbi-metadata", str(metadata)],
+        )
+        assert result.exit_code == 0
+        assert seen["ncbi_metadata"] == str(metadata)
+
+    def test_option_requires_gtdbtk_mode(self, tmp_path):
+        metadata = tmp_path / "bac120_metadata.tsv.gz"
+        metadata.write_bytes(b"x")
+        result = CliRunner().invoke(
+            main,
+            ["scan", "x.fna", "-m", "marker", "--gtdbtk-ncbi-metadata", str(metadata)],
+        )
+        assert result.exit_code == 2
+        assert "requires -m gtdbtk" in result.output
+
+
+class TestAvailableMemory:
+    def test_reads_proc_meminfo(self):
+        assert cli._available_memory_gb() and cli._available_memory_gb() > 0
+
+    def test_missing_proc_returns_none(self, monkeypatch):
+        original = Path.read_text
+
+        def read_text(path, *args, **kwargs):
+            if str(path) == "/proc/meminfo":
+                raise OSError("no proc")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", read_text)
+        assert cli._available_memory_gb() is None
+
+    def test_malformed_meminfo_returns_none(self, monkeypatch):
+        monkeypatch.setattr(Path, "read_text", lambda path, **kwargs: "MemAvailable:\n")
+        assert cli._available_memory_gb() is None
+
+    def test_missing_memavailable_returns_none(self, monkeypatch):
+        monkeypatch.setattr(Path, "read_text", lambda path, **kwargs: "MemTotal: 1 kB\n")
+        assert cli._available_memory_gb() is None
+
+
+class TestAutoSetupNcbiRetry:
+    def _payload(self):
+        return {"methods": {"gtdbtk": {"missing_tier": "gtdbtk"}}}
+
+    def test_ncbi_with_db_selections(self, monkeypatch):
+        seen = {}
+
+        def fake(*args, **kwargs):
+            seen.update(kwargs)
+            return {"methods": {"gtdbtk": {"species": "X"}}}
+
+        monkeypatch.setattr(cli, "_identify_one", fake)
+        payload = cli._auto_setup_retry(
+            "a.fna",
+            self._payload(),
+            "gtdbtk",
+            None,
+            4,
+            db_selections={"gtdbtk": [Path("x")]},
+            ncbi_metadata="meta.gz",
+            coordinator=type("C", (), {"provision": lambda self, *a, **k: True})(),
+        )
+        assert seen == {"db_selections": {"gtdbtk": [Path("x")]}, "ncbi_metadata": "meta.gz"}
+        assert payload["methods"]["gtdbtk"]["species"] == "X"
+
+    def test_ncbi_with_marker_db(self, monkeypatch):
+        seen = {}
+
+        def fake(*args, **kwargs):
+            seen.update(kwargs)
+            return {"methods": {"gtdbtk": {"species": "X"}}}
+
+        monkeypatch.setattr(cli, "_identify_one", fake)
+        cli._auto_setup_retry(
+            "a.fna",
+            self._payload(),
+            "gtdbtk",
+            None,
+            4,
+            marker_db="/db",
+            ncbi_metadata="meta.gz",
+            coordinator=type("C", (), {"provision": lambda self, *a, **k: True})(),
+        )
+        assert seen == {"ncbi_metadata": "meta.gz"}
+
+    def test_ncbi_without_other_options(self, monkeypatch):
+        seen = {}
+
+        def fake(*args, **kwargs):
+            seen.update(kwargs)
+            return {"methods": {"gtdbtk": {"species": "X"}}}
+
+        monkeypatch.setattr(cli, "_identify_one", fake)
+        cli._auto_setup_retry(
+            "a.fna",
+            self._payload(),
+            "gtdbtk",
+            None,
+            4,
+            ncbi_metadata="meta.gz",
+            coordinator=type("C", (), {"provision": lambda self, *a, **k: True})(),
+        )
+        assert seen == {"ncbi_metadata": "meta.gz"}

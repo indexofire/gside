@@ -19,7 +19,7 @@ from typing import Any
 import yaml
 
 from gside.analysis._envelope import MethodEnvelope
-from gside.analysis.species_name import apply_species_name
+from gside.analysis.species_name import apply_species_name, canonical_species
 from gside.config import GTDB_DB, which
 from gside.db_registry import default_db_dir, gtdbtk_data_dir
 from gside.engine._env import require_bin, run_checked
@@ -31,6 +31,10 @@ _UNAVAILABLE = (
     " R232 with 2.7+; see https://ecogenomics.github.io/GTDBTk/)"
 )
 _CONF_RANK = {"high": 2, "medium": 1, "low": 0}
+_NCBI_UNAVAILABLE = (
+    "gtdb_to_ncbi_majority_vote not found; it ships with GTDB-Tk."
+    " Install GTDB-Tk or point GSIDE_PIXI_BIN at its bin directory"
+)
 
 
 @dataclass
@@ -64,7 +68,55 @@ def _read_classification(out_dir: Path) -> str:
     return ""
 
 
-def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str, Any]:
+def _read_ncbi_classification(path: Path) -> str:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if len(lines) < 2:
+        return ""
+    header = lines[0].split("\t")
+    row = dict(zip(header, lines[1].split("\t"), strict=False))
+    return row.get("Majority vote NCBI classification", "")
+
+
+def _run_ncbi_translation(out_dir: Path, metadata: str | Path, gtdbtk_binary: str) -> str:
+    """Run GTDB-Tk's bundled GTDB→NCBI majority-vote translator."""
+    candidate = Path(gtdbtk_binary).with_name("gtdb_to_ncbi_majority_vote")
+    translator = (
+        str(candidate)
+        if candidate.is_file()
+        else require_bin("gtdb_to_ncbi_majority_vote", hint=_NCBI_UNAVAILABLE, resolver=which)
+    )
+    metadata_path = Path(metadata)
+    flag = (
+        "--ar53_metadata_file" if "ar53" in metadata_path.name.lower() else "--bac120_metadata_file"
+    )
+    output = out_dir / "ncbi_classification.tsv"
+    run_checked(
+        [
+            translator,
+            "--gtdbtk_output_dir",
+            str(out_dir),
+            flag,
+            str(metadata_path),
+            "--output_file",
+            str(output),
+        ],
+        timeout=3600,
+        name="gtdb_to_ncbi_majority_vote",
+        truncate=4000,
+        env={
+            **os.environ,
+            "PATH": f"{Path(gtdbtk_binary).parent}:{os.environ.get('PATH', '')}",
+        },
+    )
+    return _read_ncbi_classification(output)
+
+
+def _run_classify(
+    contigs: str | Path,
+    database: Path,
+    threads: int,
+    ncbi_metadata: str | Path | None = None,
+) -> dict[str, Any]:
     """Run one ``gtdbtk classify_wf`` against a concrete reference directory."""
     binary = require_bin("gtdbtk", hint=_UNAVAILABLE, resolver=which)
     with tempfile.TemporaryDirectory(prefix="gside-gtdbtk-") as tmp:
@@ -96,11 +148,23 @@ def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str
             },
         )
         classification = _read_classification(out_dir)
+        ncbi_classification = ""
+        ncbi_error = ""
+        if ncbi_metadata is not None:
+            try:
+                ncbi_classification = _run_ncbi_translation(out_dir, ncbi_metadata, binary)
+            except Exception as exc:  # noqa: BLE001 — optional enrichment
+                ncbi_error = str(exc)[:300]
     species = _species_from_classification(classification)
     result = {
         "confidence": "high" if species != "Unknown" else "low",
         "classification": classification,
     }
+    if ncbi_metadata is not None and not ncbi_error:
+        result["ncbi_classification"] = ncbi_classification
+        result["ncbi_species"] = canonical_species(ncbi_classification)
+    if ncbi_error:
+        result["ncbi_error"] = ncbi_error
     apply_species_name(result, species)
     return result
 
@@ -178,6 +242,7 @@ def identify_by_gtdbtk(
     threads: int = 4,
     db_dir: str | Path | None = None,
     dbs: Sequence[str | Path] | None = None,
+    ncbi_metadata: str | Path | None = None,
 ) -> GtdbkResult:
     """Classify one assembly with GTDB-Tk ``classify_wf`` (minutes per genome).
 
@@ -186,7 +251,7 @@ def identify_by_gtdbtk(
     """
     targets = _resolve_targets(dbs, db_dir)
     runs: list[tuple[Path | None, Path, dict[str, Any]]] = [
-        (base, data, _run_classify(contigs, data, threads)) for base, data in targets
+        (base, data, _run_classify(contigs, data, threads, ncbi_metadata)) for base, data in targets
     ]
 
     def name_of(base: Path | None) -> str:

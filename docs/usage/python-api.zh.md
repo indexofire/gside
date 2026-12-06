@@ -65,10 +65,18 @@ from gside.api import identify_by_gtdbtk, identify_by_sourmash
 
 sourmash = identify_by_sourmash("contigs.fna").to_dict()
 gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
+
+# 可选：NCBI 多数投票翻译
+ncbi = identify_by_gtdbtk(
+    "contigs.fna",
+    ncbi_metadata="bac120_metadata.tsv.gz",
+).to_dict()
 ```
 
 `identify_by_sourmash` 执行 GTDB gather，返回 `SourmashIdResult`。
 `identify_by_gtdbtk` 返回 `GtdbkResult`，需要 `GTDBTK_DATA_PATH`。
+`ncbi_metadata=` 会调用随 GTDB-Tk 安装的 `gtdb_to_ncbi_majority_vote`，并增加
+`ncbi_classification` / `ncbi_species`，不覆盖 GTDB 结果。
 
 ## Reads（读段筛选）
 

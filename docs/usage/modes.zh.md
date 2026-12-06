@@ -204,6 +204,30 @@ GTDB-Tk 输出的是 **GTDB 标签**，可能和 NCBI 名称不同。例如 GTDB
 GTDB-Tk 视为最高权威层：`gtdbtk` 的判定优先于任何 L2 ANI/MinHash 判定，
 与低层置信度无关。
 
+### NCBI 翻译
+
+GTDB-Tk 自带独立工具 `gtdb_to_ncbi_majority_vote`（不在 `classify_wf` 默认流程中），
+通过多数投票把 GTDB 分类翻译为 NCBI 分类。它需要 GTDB metadata 表
+（从 <https://data.ace.uq.edu.au/public/gtdb/data/releases/latest/> 下载
+`bac120_metadata.tsv.gz`）：
+
+```bash
+gside scan contigs.fna -m gtdbtk \
+  --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
+```
+
+结果中 `species`/`classification` 仍是 GTDB 标签，额外增加
+`ncbi_classification`（完整谱系）和 `ncbi_species`（规范 `Genus_species`）。
+古菌使用 `ar53_metadata.tsv.gz`；程序按文件名自动选择参数。翻译失败会增加
+`ncbi_error`，但不会丢弃 GTDB 结果。
+
+### 性能默认值
+
+未显式指定线程时，gside 对 gtdbtk 自动使用 `-t 4`。批量任务按内存自适应：
+读取 Linux `MemAvailable`，每个并发 `classify_wf` 预留约 20 GiB，最多 4 个
+任务。显式 `-j`/`-t` 永远优先。64 GiB 机器通常选择 `-j 2`；如果还有其他
+重负载任务，建议 `-j 1`。
+
 ### 依赖
 
 - 外部安装的 GTDB-Tk：PATH 中的 `gtdbtk` 二进制 + 参考数据。可把一个或多个

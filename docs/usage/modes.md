@@ -227,6 +227,32 @@ a different organism. `database.version` is read from the D5
 GTDB-Tk is treated as the most authoritative layer: a `gtdbtk` call beats any
 L2 ANI/MinHash call regardless of the lower layer's confidence.
 
+### NCBI translation
+
+GTDB-Tk ships `gtdb_to_ncbi_majority_vote`, a separate utility (not part of
+`classify_wf`) that translates GTDB calls to NCBI taxonomy by majority vote.
+It needs the GTDB metadata table (download `bac120_metadata.tsv.gz` from
+<https://data.ace.uq.edu.au/public/gtdb/data/releases/latest/>):
+
+```bash
+gside scan contigs.fna -m gtdbtk \
+  --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
+```
+
+The result keeps `species`/`classification` as GTDB and adds
+`ncbi_classification` (full lineage) and `ncbi_species` (canonical
+`Genus_species`). Use `ar53_metadata.tsv.gz` for archaea; the flag is inferred
+from the filename. Translation failures add `ncbi_error` and do not discard
+the GTDB call.
+
+### Performance defaults
+
+`gside` auto-uses `-t 4` for gtdbtk when threads are omitted. Batch jobs are
+memory-aware: it reads Linux `MemAvailable` and budgets ~20 GiB per concurrent
+`classify_wf`, capped at 4 jobs. Explicit `-j`/`-t` always win. On a 64 GiB
+machine this normally selects `-j 2`; use `-j 1` if other heavy jobs share the
+host.
+
 ### Requirements
 
 - External GTDB-Tk install: the `gtdbtk` binary on PATH plus reference data.

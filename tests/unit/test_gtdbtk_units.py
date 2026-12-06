@@ -267,6 +267,70 @@ class TestD5Databases:
             identify_by_gtdbtk(_contigs(tmp_path), dbs=[bad])
 
 
+class TestNcbiTranslation:
+    def _metadata(self, tmp_path: Path) -> Path:
+        metadata = tmp_path / "bac120_metadata.tsv.gz"
+        metadata.write_bytes(b"x")
+        return metadata
+
+    def test_ncbi_translation_adds_fields(self, tmp_path, monkeypatch):
+        metadata = self._metadata(tmp_path)
+        monkeypatch.setattr(gt, "GTDB_DB", None)
+        monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: tmp_path / "missing")
+        monkeypatch.setattr(gt, "which", lambda name: f"/bin/{name}")
+
+        def run_checked(cmd, *, timeout, name, **kwargs):
+            if Path(cmd[0]).name == "gtdb_to_ncbi_majority_vote":
+                output = Path(cmd[cmd.index("--output_file") + 1])
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(
+                    "Genome ID\tGTDB classification\tMajority vote NCBI classification\n"
+                    "query\td__Bacteria;s__Sarcina perfringens\t"
+                    "d__Bacteria;p__Firmicutes;c__Clostridia;s__Clostridium perfringens\n"
+                )
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            out_dir = Path(cmd[cmd.index("--out_dir") + 1])
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "gtdbtk.bac120.summary.tsv").write_text(
+                "user_genome\tclassification\nquery\td__Bacteria;s__Sarcina perfringens\n"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gt, "run_checked", run_checked)
+        data = tmp_path / "gtdb"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data, ncbi_metadata=metadata)
+        assert result.result["species"] == "Sarcina_perfringens"
+        assert result.result["ncbi_species"] == "Clostridium_perfringens"
+        assert result.result["ncbi_classification"].endswith("s__Clostridium perfringens")
+
+    def test_ncbi_translation_failure_keeps_gtdb_result(self, tmp_path, monkeypatch):
+        metadata = self._metadata(tmp_path)
+        monkeypatch.setattr(gt, "GTDB_DB", None)
+        monkeypatch.setattr(gt, "default_db_dir", lambda mode, root=None: tmp_path / "missing")
+        monkeypatch.setattr(gt, "which", lambda name: f"/bin/{name}")
+
+        def run_checked(cmd, *, timeout, name, **kwargs):
+            if Path(cmd[0]).name == "gtdb_to_ncbi_majority_vote":
+                raise RuntimeError("translator failed")
+            out_dir = Path(cmd[cmd.index("--out_dir") + 1])
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "gtdbtk.bac120.summary.tsv").write_text(
+                "user_genome\tclassification\nquery\td__Bacteria;s__Sarcina perfringens\n"
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gt, "run_checked", run_checked)
+        data = tmp_path / "gtdb"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data, ncbi_metadata=metadata)
+        assert result.result["species"] == "Sarcina_perfringens"
+        assert "translator failed" in result.result["ncbi_error"]
+        assert "ncbi_species" not in result.result
+
+
 class TestVersionAndDirectDir:
     def test_version_from_gtdbtk_metadata_txt(self, tmp_path):
         data = tmp_path / "release232"
@@ -341,3 +405,9 @@ class TestVersionAndDirectDir:
         monkeypatch.setattr(gt, "run_checked", _fake_run_checked())
         result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data)
         assert result.database["data_path"] == str(data.resolve())
+
+
+def test_empty_ncbi_translation_output_is_empty(tmp_path):
+    path = tmp_path / "ncbi.tsv"
+    path.write_text("Genome ID\tGTDB classification\tMajority vote NCBI classification\n")
+    assert gt._read_ncbi_classification(path) == ""

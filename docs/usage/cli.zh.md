@@ -76,10 +76,11 @@ gmeta 工具（`gmeta run` / `gmeta net build`）。
 | `--marker-db` | 选项 | — | 自定义 marker 库目录（`markers.fasta` + `marker_rules.yaml`），即 `-d marker:PATH` 别名；见[自定义数据库](custom-databases.md) |
 | `-f`，`--format` | 选项 | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`，`--output PATH` | 选项 | stdout | 报告写入 PATH；所有格式（json/tsv/csv/md）均随样本完成流式写入 |
-| `-j`，`--jobs N` | 选项 | `1` | 并发输入数；多文件 marker/ani/mash 未显式指定时按 `CPU 核数 / 线程数` 自动设置（上限 8；gseek mash 上限 4） |
-| `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数；marker/ani/mash 单样本自动 8、批量自动 2（未显式指定时） |
+| `-j`，`--jobs N` | 选项 | `1` | 并发输入数；多文件 marker/ani/mash 按 CPU 自动设置（上限 8；gseek mash 上限 4）；gtdbtk 按内存自动限制（约 20GB/任务，上限 4） |
+| `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数；marker/ani/mash 单样本自动 8、批量自动 2；gtdbtk 自动 4 |
 | `-n`，`--no-header` | 选项 | 关 | 隐藏表头行（tsv/csv/md） |
 | `-a`，`--auto-setup` | 选项 | 关 | 自动安装缺失层并重试该方法一次 |
+| `--gtdbtk-ncbi-metadata PATH` | 选项 | — | GTDB `bac120_metadata.tsv.gz`（或 `ar53_*`），供 GTDB-Tk 的 `gtdb_to_ncbi_majority_vote` 使用；在 gtdbtk 结果中增加 `ncbi_classification`/`ncbi_species` |
 
 多样本且 stderr 为 TTY 时会显示进度条。流式输出行会交给进度条协调：每次写入前
 暂停进度条、写完再恢复，因此 JSON/TSV/CSV/MD 结果会实时出现且不会被下一次刷新
@@ -93,6 +94,9 @@ gside scan contigs.fna                      # marker
 gside scan contigs.fna -m ani -f csv
 gside scan contigs.fna -m marker+sourmash
 gside scan *.fna -m marker -j 8 -o results.tsv
+
+# GTDB-Tk + NCBI 翻译（需要 GTDB metadata 文件）
+gside scan contigs.fna -m gtdbtk --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
 
 # 长读长单菌株（marker 把读段当序列比对）
 gside scan ont_reads.fastq -m marker

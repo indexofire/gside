@@ -298,6 +298,7 @@ def _scan_dispatch(
     threads: int,
     no_header: bool,
     auto_setup: bool,
+    ncbi_metadata: str | None = None,
 ) -> None:
     paths = list(files)
     resolved = mode or "marker"
@@ -306,6 +307,8 @@ def _scan_dispatch(
 
     if not paths:
         raise click.UsageError("missing input: pass one or more FASTA/FASTQ files")
+    if ncbi_metadata and "gtdbtk" not in _expand_modes(resolved):
+        raise click.UsageError("--gtdbtk-ncbi-metadata requires -m gtdbtk (or -m all)")
     grouped = _group_read_samples(paths)
     for sample in grouped:
         _validate_scan(sample, resolved)
@@ -323,6 +326,7 @@ def _scan_dispatch(
             auto_setup,
             marker_db=marker_db,
             db_selections=db_selections,
+            ncbi_metadata=ncbi_metadata,
         )
     )
 
@@ -354,6 +358,24 @@ def _resolve_db_selections(
     return {mode: [choice.path for choice in choices] for mode, choices in selections.items()}
 
 
+_GTDBTK_MEMORY_PER_JOB_GB = 20.0
+
+
+def _available_memory_gb() -> float | None:
+    """Linux ``MemAvailable`` in GiB; None when /proc is unavailable."""
+    try:
+        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        if line.startswith("MemAvailable:"):
+            try:
+                return int(line.split()[1]) / (1024 * 1024)
+            except (IndexError, ValueError):
+                return None
+    return None
+
+
 def _auto_tune_scan(
     files: tuple[str, ...], mode: str | None, jobs: int, threads: int
 ) -> tuple[int, int]:
@@ -375,15 +397,21 @@ def _auto_tune_scan(
         return source is not None and source != ParameterSource.DEFAULT
 
     normalized = "+".join(_split_modes(mode or "marker"))
-    if normalized not in {"marker", "ani", "mash"}:
+    if normalized not in {"marker", "ani", "mash", "gtdbtk"}:
         return jobs, threads
 
     if not explicit("threads"):
-        threads = 8 if len(files) == 1 else 2
+        threads = 4 if normalized == "gtdbtk" else (8 if len(files) == 1 else 2)
     if len(files) > 1 and not explicit("jobs"):
         cpu = os.cpu_count() or 4
-        cap = 4 if normalized == "mash" else 8
-        jobs = min(max(1, cpu // threads), cap, len(files))
+        cpu_jobs = max(1, cpu // threads)
+        if normalized == "gtdbtk":
+            available = _available_memory_gb()
+            memory_jobs = max(1, int(available // _GTDBTK_MEMORY_PER_JOB_GB)) if available else 1
+            jobs = min(memory_jobs, cpu_jobs, 4, len(files))
+        else:
+            cap = 4 if normalized == "mash" else 8
+            jobs = min(cpu_jobs, cap, len(files))
     return jobs, threads
 
 
@@ -436,11 +464,12 @@ def _scan_options(*, modes: list[str]) -> Any:
                 show_default=True,
                 help=(
                     "Concurrent inputs (isolate batches; auto-tuned for multi-file"
-                    " marker/ani/mash when omitted)."
+                    " marker/ani/mash and memory-aware for gtdbtk when omitted)."
                 ),
             ),
             _threads_option(
-                "Threads per tool invocation (marker/ani/mash: 8 single, 2 batch when omitted)."
+                "Threads per tool invocation (marker/ani/mash: 8 single, 2 batch;"
+                " gtdbtk: 4 when omitted)."
             ),
             click.option(
                 "-n",
@@ -455,6 +484,18 @@ def _scan_options(*, modes: list[str]) -> Any:
                 is_flag=True,
                 default=False,
                 help="Install a missing database tier, then retry that method once.",
+            ),
+            click.option(
+                "--gtdbtk-ncbi-metadata",
+                "ncbi_metadata",
+                type=click.Path(exists=True, dir_okay=False),
+                default=None,
+                metavar="PATH",
+                help=(
+                    "GTDB bac120_metadata.tsv.gz (or ar53_*) for GTDB-Tk's"
+                    " gtdb_to_ncbi_majority_vote; adds ncbi_classification/"
+                    "ncbi_species to the gtdbtk result."
+                ),
             ),
         ]
         for decorator in reversed(decorators):
@@ -478,6 +519,7 @@ def scan_cmd(
     threads: int,
     no_header: bool,
     auto_setup: bool,
+    ncbi_metadata: str | None,
 ) -> None:
     """Identify the species of one or more isolate genomes.
 
@@ -501,6 +543,7 @@ def scan_cmd(
         threads,
         no_header,
         auto_setup,
+        ncbi_metadata=ncbi_metadata,
     )
 
 
@@ -518,6 +561,7 @@ def species_alias(
     threads: int,
     no_header: bool,
     auto_setup: bool,
+    ncbi_metadata: str | None,
 ) -> None:
     """Compatibility alias for ``gside scan`` (single organism)."""
     jobs, threads = _auto_tune_scan(files, mode, jobs, threads)
@@ -533,6 +577,7 @@ def species_alias(
         threads,
         no_header,
         auto_setup,
+        ncbi_metadata=ncbi_metadata,
     )
 
 
@@ -900,6 +945,7 @@ def _run_species(
     quiet: bool = False,
     marker_db: str | None = None,
     db_selections: dict[str, list[Path]] | None = None,
+    ncbi_metadata: str | None = None,
 ) -> int:
     from gside.progress import species_progress
 
@@ -909,7 +955,10 @@ def _run_species(
     def make_identifier(bar: Any) -> Any:
         def identify(sample: list[str]) -> dict[str, Any]:
             target: str | list[str] = sample[0] if len(sample) == 1 else sample
-            payload = _identify_one(target, mode, db_dir, threads, marker_db, db_selections)
+            extra = {"ncbi_metadata": ncbi_metadata} if ncbi_metadata else {}
+            payload = _identify_one(
+                target, mode, db_dir, threads, marker_db, db_selections, **extra
+            )
             if coordinator is not None:
                 payload = _auto_setup_retry(
                     target,
@@ -921,6 +970,7 @@ def _run_species(
                     coordinator=coordinator,
                     bar=bar,
                     db_selections=db_selections,
+                    ncbi_metadata=ncbi_metadata,
                 )
             return payload
 
@@ -1205,6 +1255,7 @@ def _auto_setup_retry(
     coordinator: _AutoSetupCoordinator | None = None,
     bar: Any = None,
     db_selections: dict[str, list[Path]] | None = None,
+    ncbi_metadata: str | None = None,
 ) -> dict[str, Any]:
     """--auto-setup: install each missing tier once, retry that method once."""
     coord = coordinator if coordinator is not None else _AutoSetupCoordinator()
@@ -1215,12 +1266,28 @@ def _auto_setup_retry(
             continue
         if not coord.provision(tier, bar=bar):
             continue
-        if db_selections:
+        if db_selections and ncbi_metadata:
+            retry = _identify_one(
+                contigs,
+                m,
+                db_dir,
+                threads,
+                marker_db,
+                db_selections=db_selections,
+                ncbi_metadata=ncbi_metadata,
+            )
+        elif db_selections:
             retry = _identify_one(
                 contigs, m, db_dir, threads, marker_db, db_selections=db_selections
             )
+        elif marker_db is not None and ncbi_metadata:
+            retry = _identify_one(
+                contigs, m, db_dir, threads, marker_db, ncbi_metadata=ncbi_metadata
+            )
         elif marker_db is not None:
             retry = _identify_one(contigs, m, db_dir, threads, marker_db)
+        elif ncbi_metadata:
+            retry = _identify_one(contigs, m, db_dir, threads, ncbi_metadata=ncbi_metadata)
         else:
             retry = _identify_one(contigs, m, db_dir, threads)
         methods[m] = retry["methods"].get(m, method_payload)
@@ -1443,6 +1510,8 @@ def _identify_one(
     threads: int = 4,
     marker_db: str | None = None,
     db_selections: dict[str, list[Path]] | None = None,
+    *,
+    ncbi_metadata: str | None = None,
 ) -> dict[str, Any]:
     files = list(contigs) if isinstance(contigs, (list, tuple)) else [contigs]
     primary = files[0]
@@ -1502,11 +1571,13 @@ def _identify_one(
             elif m == "gtdbtk":
                 from gside.analysis.gtdbtk_identifier import identify_by_gtdbtk
 
+                gtdbtk_extra = {"ncbi_metadata": ncbi_metadata} if ncbi_metadata else {}
                 results[m] = identify_by_gtdbtk(
                     primary,
                     threads=threads,
                     db_dir=db_dir,
                     dbs=selected_paths or None,
+                    **gtdbtk_extra,
                 ).to_dict()
         except Exception as e:  # noqa: BLE001 — CLI 边界：单法失败不终止其他方法
             entry = {"method": m, "error": str(e)[:300]}

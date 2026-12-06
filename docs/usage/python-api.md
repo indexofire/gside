@@ -71,11 +71,19 @@ from gside.api import identify_by_gtdbtk, identify_by_sourmash
 
 sourmash = identify_by_sourmash("contigs.fna").to_dict()
 gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
+
+# Optional NCBI majority-vote translation:
+ncbi = identify_by_gtdbtk(
+    "contigs.fna",
+    ncbi_metadata="bac120_metadata.tsv.gz",
+).to_dict()
 ```
 
 `identify_by_sourmash` performs a GTDB gather and returns `SourmashIdResult`.
 `identify_by_gtdbtk` returns `GtdbkResult` and requires a GTDB-Tk database
-configured through `GTDBTK_DATA_PATH`.
+configured through `GTDBTK_DATA_PATH`. `ncbi_metadata=` runs the bundled
+`gtdb_to_ncbi_majority_vote` utility and adds `ncbi_classification` /
+`ncbi_species` without replacing the GTDB call.
 
 ## Reads
 
