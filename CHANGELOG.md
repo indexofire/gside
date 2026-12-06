@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-06
+
 ### Removed
 
 - **Legacy subprocess alignment backends and the `GSIDE_ENGINE` switch.** Marker BLAST, FASTQ screening, mash, sourmash, and skani now run exclusively through gseek (`engine/gseek_bridge.py`). `legacy`/`shadow` modes, `BlastBackend`/`SkaniBackend`/`MashBackend`/`SourmashBackend`, PAF/CSV parsing, the `markers_blastdb` build path, the bundled `markers_blastdb.*` artifacts, and the unused `MarkerDatabase.blast_db` field were deleted. `gtdbtk` and `validate` keep their CLI integration because gseek has no adapter for them.
