@@ -216,6 +216,14 @@ The classification string is parsed from `gtdbtk.bac120.summary.tsv`
 | contains an `s__` rank | species extracted, confidence=high (authoritative) |
 | no `s__` rank | Unknown, confidence=low |
 
+GTDB-Tk reports **GTDB labels**, which can differ from NCBI names. For
+example, GTDB R232 classifies *Clostridium perfringens* as
+`Sarcina perfringens`; `result.species`/`species_raw` follow GTDB while
+`result.classification` preserves the full lineage. This is nomenclature, not
+a different organism. `database.version` is read from the D5
+`metadata.yaml`, falling back to the reference data's
+`metadata/metadata.txt` (`VERSION_DATA=r232` → `R232`).
+
 GTDB-Tk is treated as the most authoritative layer: a `gtdbtk` call beats any
 L2 ANI/MinHash call regardless of the lower layer's confidence.
 

@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- GTDB-Tk `database.version` now falls back to the reference data's own `metadata/metadata.txt` (`VERSION_DATA=r232` → `R232`) when a D5 entry is a bare symlink without `metadata.yaml`; previously it reported `unknown`.
 - GTDB-Tk `classify_wf` now selects the reference package through the `GTDBTK_DATA_PATH` environment variable instead of passing the unsupported `--database` flag; this fixes `scan -m gtdbtk` on GTDB-Tk 2.4–2.6.
 
 ### Changed

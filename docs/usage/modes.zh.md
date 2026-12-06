@@ -195,6 +195,12 @@ GTDB-Tk 二进制与参考数据版本必须匹配：R226 对应 GTDB-Tk 2.4.1�
 | 含 `s__` 位阶 | 提取物种名，confidence=high（权威） |
 | 无 `s__` 位阶 | Unknown，confidence=low |
 
+GTDB-Tk 输出的是 **GTDB 标签**，可能和 NCBI 名称不同。例如 GTDB R232 把
+*Clostridium perfringens* 归为 `Sarcina perfringens`；`result.species` /
+`species_raw` 跟随 GTDB，`result.classification` 保留完整谱系。这是命名差异，
+不是鉴定成了另一种菌。`database.version` 优先读 D5 的 `metadata.yaml`，缺失时
+回退到参考数据自带的 `metadata/metadata.txt`（`VERSION_DATA=r232` → `R232`）。
+
 GTDB-Tk 视为最高权威层：`gtdbtk` 的判定优先于任何 L2 ANI/MinHash 判定，
 与低层置信度无关。
 

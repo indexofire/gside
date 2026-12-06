@@ -268,6 +268,53 @@ class TestD5Databases:
 
 
 class TestVersionAndDirectDir:
+    def test_version_from_gtdbtk_metadata_txt(self, tmp_path):
+        data = tmp_path / "release232"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        (data / "metadata").mkdir()
+        (data / "metadata" / "metadata.txt").write_text("VERSION_DATA=r232\n")
+        entry = tmp_path / "D5_gtdbtk" / "default"
+        entry.parent.mkdir()
+        entry.symlink_to(data, target_is_directory=True)
+        assert gt._db_version(entry) == "R232"
+
+    def test_data_metadata_without_version_is_unknown(self, tmp_path):
+        data = tmp_path / "release"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        (data / "metadata").mkdir()
+        (data / "metadata" / "metadata.txt").write_text("OTHER=value\n")
+        entry = tmp_path / "D5_gtdbtk" / "default"
+        entry.parent.mkdir()
+        entry.symlink_to(data, target_is_directory=True)
+        assert gt._db_version(entry) == "unknown"
+
+    def test_unreadable_data_metadata_is_unknown(self, tmp_path, monkeypatch):
+        data = tmp_path / "release"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        (data / "metadata").mkdir()
+        metadata = data / "metadata" / "metadata.txt"
+        metadata.write_text("VERSION_DATA=r232\n")
+        original = Path.read_text
+
+        def read_text(path, *args, **kwargs):
+            if path == metadata:
+                raise OSError("permission denied")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", read_text)
+        assert gt._data_version(data) is None
+
+    def test_env_fallback_uses_data_version(self, tmp_path):
+        data = tmp_path / "release232"
+        (data / "taxonomy").mkdir(parents=True)
+        (data / "markers").mkdir()
+        (data / "metadata").mkdir()
+        (data / "metadata" / "metadata.txt").write_text("VERSION_DATA=r232\n")
+        assert gt._db_version(None, data) == "R232"
+
     def test_missing_metadata_version_is_unknown(self, tmp_path):
         entry = tmp_path / "D5_gtdbtk" / "default"
         entry.mkdir(parents=True)

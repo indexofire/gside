@@ -105,19 +105,37 @@ def _run_classify(contigs: str | Path, database: Path, threads: int) -> dict[str
     return result
 
 
-def _db_version(base: Path | None) -> str:
-    if base is None:
-        return "env"
-    metadata = base / "metadata.yaml"
+def _data_version(data: Path | None) -> str | None:
+    """Read ``metadata/metadata.txt`` (GTDB-Tk's own release marker)."""
+    if data is None:
+        return None
+    metadata = data / "metadata" / "metadata.txt"
     if not metadata.is_file():
-        return "unknown"
+        return None
     try:
-        loaded = yaml.safe_load(metadata.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
-        return "unknown"
-    if not isinstance(loaded, dict):
-        return "unknown"
-    return str(loaded.get("version") or "unknown")
+        lines = metadata.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        key, separator, value = line.partition("=")
+        if separator and key.strip() == "VERSION_DATA" and value.strip():
+            return value.strip().upper()
+    return None
+
+
+def _db_version(base: Path | None, data: Path | None = None) -> str:
+    """Version from the D5 entry metadata, else GTDB-Tk's data metadata."""
+    if base is not None:
+        metadata = base / "metadata.yaml"
+        if metadata.is_file():
+            try:
+                loaded = yaml.safe_load(metadata.read_text(encoding="utf-8")) or {}
+            except (OSError, yaml.YAMLError):
+                loaded = {}
+            if isinstance(loaded, dict) and loaded.get("version"):
+                return str(loaded["version"])
+        data = data or gtdbtk_data_dir(base)
+    return _data_version(data) or ("env" if base is None else "unknown")
 
 
 def _resolve_targets(
@@ -178,7 +196,7 @@ def identify_by_gtdbtk(
         base, data, result = runs[0]
         database = {
             "name": name_of(base),
-            "version": _db_version(base),
+            "version": _db_version(base, data),
             "data_path": str(data),
         }
         return GtdbkResult(method="gtdbtk", database=database, result=result)
@@ -192,7 +210,7 @@ def identify_by_gtdbtk(
     databases = [
         {
             "name": name_of(item_base),
-            "version": _db_version(item_base),
+            "version": _db_version(item_base, item_data),
             "path": str(item_base) if item_base is not None else str(item_data),
             "data_path": str(item_data),
         }
