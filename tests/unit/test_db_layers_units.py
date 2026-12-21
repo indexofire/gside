@@ -131,7 +131,8 @@ class TestSetupUsesLayerNames:
 
 
 class TestSetupEdges:
-    def test_marker_already_ready_at_root(self, root: Path):
+    def test_marker_already_ready_at_root(self, root: Path, tmp_path: Path, monkeypatch):
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", tmp_path / "empty-bundle")
         target = root / "D1_marker" / "default"
         target.mkdir(parents=True)
         (target / "markers.fasta").write_text(">gside|db=t|gene=g|acc=x|func=primary\nACGT\n")
@@ -143,6 +144,29 @@ class TestSetupEdges:
         empty.mkdir()
         monkeypatch.setattr(db, "BUNDLED_DB_ROOT", empty)
         assert db.db_setup("marker")["marker"].startswith("ERROR")
+
+    def test_marker_setup_materializes_missing_bundled_sibling(
+        self, root: Path, tmp_path: Path, monkeypatch
+    ):
+        for name, gene in (("default", "g1"), ("cpin", "c1")):
+            entry = tmp_path / "bundled" / "D1_marker" / name
+            entry.mkdir(parents=True)
+            (entry / "markers.fasta").write_text(
+                f">gside|db=t|gene={gene}|acc=x|func=primary\nACGT\n"
+            )
+            (entry / "marker_rules.yaml").write_text(
+                f"rules:\n- species: {name.title()}\n  genes: [{gene}]\n"
+            )
+        target = root / "D1_marker" / "default"
+        target.mkdir(parents=True)
+        (target / "markers.fasta").write_text(">gside|db=t|gene=g1|acc=x|func=primary\nACGT\n")
+        (target / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", tmp_path / "bundled")
+        results = db.db_setup("marker")
+        assert results["marker"].startswith("materialized")
+        assert "cpin" in results["marker"]
+        assert (root / "D1_marker" / "default" / "marker_rules.yaml").is_file()
+        assert (root / "D1_marker" / "cpin" / "marker_rules.yaml").is_file()
 
     def test_gtdbtk_already_ready(self, root: Path):
         _gtdbtk_db(root)

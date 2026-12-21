@@ -124,7 +124,7 @@ help (the same as `gside db -h`) and exits 0.
 | `status` | Readiness of every database `-d` can select, per layer |
 | `list` | The same layer → database view, plus installable layer metadata in JSON |
 | `setup` | Install or update one layer (the default databases) |
-| `validate` | Validate a custom marker database |
+| `check` | Check a custom marker database |
 
 `status` and `list` accept `-f/--format table|tsv|csv|json` (default `table`);
 `setup` accepts `-f/--format text|json` (default `text`). Human output uses
@@ -312,8 +312,8 @@ New scripts should use `scan`.
 
 | Variable | Used by | Meaning |
 |---|---|---|
-| `GSIDE_DATA_DIR` | all | Data root (default `<repo>/data`, else bundled package data) |
-| `GSIDE_DB_DIR` | all | Database root (default `<data>/db`) |
+| `GSIDE_DATA_DIR` | all | Data dir override; database root becomes `<value>/db` |
+| `GSIDE_DB_DIR` | all | Database root override (default `$XDG_DATA_HOME/gside/db`, else `~/.local/share/gside/db`) |
 | `GSIDE_PIXI_BIN` | all | Extra `bin/` for `blastn`/`minimap2`/`skani`/`mash`/… |
 | `GSIDE_READ_ALIGNER` | `scan` (reads mode) | Read aligner for marker screening: `minimap2` (default), `bwa-mem2` or `bowtie2`; all run through gseek |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | Override the pinned sourmash signature digest |

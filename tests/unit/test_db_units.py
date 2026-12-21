@@ -29,6 +29,7 @@ from gside.db import (
 @pytest.fixture()
 def root(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "SPECIES_DB_DIR", tmp_path / "db")
+    monkeypatch.setattr(db, "BUNDLED_DB_ROOT", tmp_path / "no-bundle")
     return tmp_path / "db"
 
 

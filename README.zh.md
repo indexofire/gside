@@ -88,7 +88,7 @@ result = identify_multigene("contigs.fna", marker_db=db)
 或使用 CLI：
 
 ```bash
-gside db validate my-markers
+gside db check my-markers
 gside scan contigs.fna -m marker --marker-db my-markers
 ```
 

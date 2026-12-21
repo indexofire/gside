@@ -588,7 +588,7 @@ def species_alias(
 )
 @click.pass_context
 def db_group(ctx: click.Context) -> None:
-    """Manage reference databases (status/setup/list/validate)."""
+    """Manage reference databases (status/setup/list/check)."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
         ctx.exit(0)
@@ -708,6 +708,14 @@ def _resolve_setup_target(tier: str | None, db_selection: str | None) -> str | c
                 "bare 'default' is ambiguous; name the layer: -d marker, -d ani,"
                 " -d mash, -d sourmash, -d gtdbtk"
             )
+        if raw.startswith("marker:"):
+            name = raw.split(":", 1)[1]
+            if name != "cpin":
+                return click.UsageError(
+                    f"unknown bundled marker database {name!r};"
+                    " -d marker:cpin materializes the bundled cpin extension"
+                )
+            raw = "marker"
         mapped = _SETUP_MODE_TO_TIER.get(raw)
         if mapped is None:
             return click.UsageError(
@@ -786,7 +794,7 @@ def db_list_cmd(output_format: str) -> None:
     print(format_databases(output_format))
 
 
-@db_group.command("validate", context_settings=HELP_SETTINGS)
+@db_group.command("check", context_settings=HELP_SETTINGS)
 @click.argument(
     "path",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
@@ -800,8 +808,8 @@ def db_list_cmd(output_format: str) -> None:
     show_default=True,
     help="Output format.",
 )
-def db_validate_cmd(path: Path, output_format: str) -> None:
-    """Validate a custom marker database."""
+def db_check_cmd(path: Path, output_format: str) -> None:
+    """Check a custom marker database."""
     from gside.marker_db import MarkerDatabase
 
     try:

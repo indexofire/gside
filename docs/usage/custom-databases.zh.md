@@ -128,7 +128,7 @@ ATGCGT...
 
 - ID 唯一；
 - gene token 非空，匹配规则时大小写不敏感；
-- `db validate` 会拒绝 malformed header 和引用未知 gene 的规则。
+- `db check` 会拒绝 malformed header 和引用未知 gene 的规则。
 
 ### `marker_rules.yaml`
 
@@ -163,11 +163,11 @@ version: 2026.1
 ## 校验
 
 ```bash
-gside db validate my-markers
-gside db validate my-markers -f json
+gside db check my-markers
+gside db check my-markers -f json
 ```
 
-`db validate` 检查：
+`db check` 检查：
 
 - 必需文件；
 - FASTA header 形状与重复 ID；
@@ -202,7 +202,7 @@ gside scan sample.fna -m marker -d food -d lab2026
 在 `-m marker+sourmash` 这类组合模式中，`--marker-db` 只影响 marker 方法，其他
 方法仍使用各自层。`--db marker:food` 同理。
 
-`--auto-setup` 不会安装自定义数据库；自定义库由用户管理，支持用 `db validate`
+`--auto-setup` 不会安装自定义数据库；自定义库由用户管理，支持用 `db check`
 检查。
 
 ## Python 用法
@@ -236,7 +236,7 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
 - 五个层都支持命名数据库：`marker`、`ani`、`mash`、`sourmash`、
   `gtdbtk`（D5 条目指向外部 GTDB-Tk 数据）。
 - 自定义库不参与 `db setup` / `db status`；`db list` 会列出命名库，
-  `db validate` 校验 marker 布局。
+  `db check` 校验 marker 布局。
 - 自定义库直接使用其 `markers.fasta` 进行比对。
 - sourmash 库接受 `gtdb-reps-k31.zip` 或 `gtdb-k31.rocksdb/`（另需
   `lineages.csv`）；`scan` 优先 rocksdb，且不会自动转换。

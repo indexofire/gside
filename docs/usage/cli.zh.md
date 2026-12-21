@@ -111,7 +111,7 @@ gside scan ont_reads.fastq -m marker
 | `status` | `-d` 可选的每个数据库的就绪状态（按层） |
 | `list` | 同一"层→数据库"视图；JSON 附可安装层元数据 |
 | `setup` | 安装/更新单个层（默认数据库） |
-| `validate` | 校验自定义 marker 数据库 |
+| `check` | 检查自定义 marker 数据库 |
 
 `status` 与 `list` 接受 `-f/--format table|tsv|csv|json`（默认 `table`）；
 `setup` 接受 `-f/--format text|json`（默认 `text`）。人类可读输出使用带边框的
@@ -291,8 +291,8 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 
 | 变量 | 使用者 | 含义 |
 |---|---|---|
-| `GSIDE_DATA_DIR` | 全部 | 数据根目录（默认 `<repo>/data`，否则用包内数据） |
-| `GSIDE_DB_DIR` | 全部 | 数据库根目录（默认 `<data>/db`） |
+| `GSIDE_DATA_DIR` | 全部 | 数据目录覆盖；数据库根目录为 `<value>/db` |
+| `GSIDE_DB_DIR` | 全部 | 数据库根目录覆盖（默认 `$XDG_DATA_HOME/gside/db`，否则 `~/.local/share/gside/db`） |
 | `GSIDE_PIXI_BIN` | 全部 | 额外 `bin/`（`blastn`/`minimap2`/`skani`/`mash`…） |
 | `GSIDE_READ_ALIGNER` | `scan`（reads 模式） | 标记基因筛选的读段比对器：`minimap2`（默认）、`bwa-mem2` 或 `bowtie2`；均通过 gseek 运行 |
 | `GSIDE_SOURMASH_SIG_SHA256` | `db setup` | 覆盖 sourmash 签名摘要 |

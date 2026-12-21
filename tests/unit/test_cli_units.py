@@ -401,6 +401,7 @@ class TestDbOutputFormats:
         (named / "markers.fasta").write_text(">gside|db=test|gene=g2|acc=t|func=primary")
         (named / "marker_rules.yaml").write_text("rules:\n- species: Y\n  genes: [g2]\n")
         monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        monkeypatch.setattr(dbmod, "BUNDLED_DB_ROOT", tmp_path / "no-bundle")
         return root
 
     def test_status_tsv_machine_readable(self, tmp_path, monkeypatch):
@@ -1254,27 +1255,33 @@ class TestCustomMarkerDb:
         cli._identify_one("sample.fna", "marker", str(tmp_path))
         assert seen["marker_db"] == str(tmp_path / "D1_marker")
 
-    def test_db_validate_reports_errors(self, tmp_path):
+    def test_db_check_reports_errors(self, tmp_path):
         db = tmp_path / "bad-db"
         db.mkdir()
         (db / "markers.fasta").write_text(">bad\nACGT\n")
         (db / "marker_rules.yaml").write_text("rules: []\n")
-        result = CliRunner().invoke(main, ["db", "validate", str(db)])
+        result = CliRunner().invoke(main, ["db", "check", str(db)])
         assert result.exit_code == 1
         assert "errors:" in result.output
 
-    def test_db_validate_json_valid(self, tmp_path):
+    def test_db_check_json_valid(self, tmp_path):
         db = tmp_path / "db"
         db.mkdir()
         (db / "markers.fasta").write_text(">gside|db=test|gene=geneA|acc=t|func=primary")
         (db / "marker_rules.yaml").write_text(
             "rules:\n- species: X\n  genes: [geneA]\n  min_hits: 1\n"
         )
-        result = CliRunner().invoke(main, ["db", "validate", str(db), "-f", "json"])
+        result = CliRunner().invoke(main, ["db", "check", str(db), "-f", "json"])
         assert result.exit_code == 0, result.output
         payload = json.loads(result.output)
         assert payload["errors"] == []
         assert payload["schema"] == "gside.marker-db/1"
+
+    def test_db_validate_name_is_gone(self, tmp_path):
+        db = tmp_path / "db"
+        db.mkdir()
+        result = CliRunner().invoke(main, ["db", "validate", str(db)])
+        assert result.exit_code == 2
 
 
 class TestCoverageLeftovers:
@@ -1295,20 +1302,20 @@ class TestCoverageLeftovers:
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: 0)
         assert CliRunner().invoke(main, ["scan", "g.fna", "-m", "all"]).exit_code == 0
 
-    def test_db_validate_missing_layout_is_click_error(self, tmp_path):
+    def test_db_check_missing_layout_is_click_error(self, tmp_path):
         empty = tmp_path / "empty"
         empty.mkdir()
-        result = CliRunner().invoke(main, ["db", "validate", str(empty)])
+        result = CliRunner().invoke(main, ["db", "check", str(empty)])
         assert result.exit_code == 1
         assert "markers.fasta" in result.output
 
-    def test_db_validate_text_valid_with_description(self, tmp_path):
+    def test_db_check_text_valid_with_description(self, tmp_path):
         db = tmp_path / "db"
         db.mkdir()
         (db / "markers.fasta").write_text(">gside|db=test|gene=geneA|acc=t|func=primary")
         (db / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [geneA]\n")
         (db / "metadata.yaml").write_text("description: in-house panel\n")
-        result = CliRunner().invoke(main, ["db", "validate", str(db)])
+        result = CliRunner().invoke(main, ["db", "check", str(db)])
         assert result.exit_code == 0
         assert "about:   in-house panel" in result.output
         assert "status:  valid" in result.output
@@ -1423,6 +1430,20 @@ class TestDbSetupTargetResolution:
         from gside.cli import _resolve_setup_target as resolve
 
         assert resolve(None, "gtdbtk") == "gtdbtk"
+
+    def test_bundled_marker_name_normalizes_to_marker(self):
+        from gside.cli import _resolve_setup_target as resolve
+
+        assert resolve(None, "marker:cpin") == "marker"
+        assert resolve(None, "marker:default") == "marker"
+
+    def test_unknown_marker_name_is_rejected(self):
+        import click
+
+        from gside.cli import _resolve_setup_target as resolve
+
+        result = resolve(None, "marker:nope")
+        assert isinstance(result, click.UsageError)
 
     def test_cli_short_flag_installs_mode_default(self, monkeypatch):
         seen: dict[str, str] = {}

@@ -220,6 +220,7 @@ class TestToolHandlers:
         (named / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary")
         (named / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
         monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        monkeypatch.setattr(dbmod, "BUNDLED_DB_ROOT", tmp_path / "no-bundle")
         payload = json.loads(TOOL_HANDLERS["db_list"]({}))
         assert set(payload) == {"modes", "layers"}
         assert [d["name"] for d in payload["modes"]["marker"]] == ["default", "food"]

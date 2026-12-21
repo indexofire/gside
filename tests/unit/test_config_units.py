@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gside.config import _default_data_dir, _env_path
+from gside.config import _bundled_db_root, _default_data_dir, _env_path
 
 
 class TestDataDirResolution:
@@ -18,6 +18,27 @@ class TestDataDirResolution:
         repo_root.mkdir()
         pkg_root = tmp_path / "lib" / "gside"
         assert _default_data_dir(pkg_root, repo_root) == pkg_root / "data"
+
+
+class TestBundledDbRoot:
+    def test_packaged_data_wins_in_a_wheel(self, tmp_path):
+        pkg_root = tmp_path / "site-packages" / "gside"
+        repo_root = tmp_path / "checkout"
+        (pkg_root / "data" / "db").mkdir(parents=True)
+        (repo_root / "data" / "db").mkdir(parents=True)
+        assert _bundled_db_root(pkg_root, repo_root) == pkg_root / "data" / "db"
+
+    def test_source_checkout_falls_back_to_repo_data(self, tmp_path):
+        pkg_root = tmp_path / "checkout" / "src" / "gside"
+        repo_root = tmp_path / "checkout"
+        pkg_root.mkdir(parents=True)
+        (repo_root / "data" / "db").mkdir(parents=True)
+        assert _bundled_db_root(pkg_root, repo_root) == repo_root / "data" / "db"
+
+    def test_absent_both_returns_package_path(self, tmp_path):
+        pkg_root = tmp_path / "site-packages" / "gside"
+        repo_root = tmp_path / "checkout"
+        assert _bundled_db_root(pkg_root, repo_root) == pkg_root / "data" / "db"
 
 
 class TestEnvPath:

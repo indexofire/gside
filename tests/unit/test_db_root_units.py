@@ -1,8 +1,8 @@
 """Database-root resolution, root reporting, and bundled-D1 seeding (pure).
 
-Pins the gspec-style datadir chain (env > repo checkout > XDG data home),
-`db status` root reporting (list stays silent), and the wheel-bundled
-D1_marker seed materialized into a fresh user root.
+Pins the gmlst/gspec-style datadir chain (env > XDG data home, defaulting to
+``~/.local/share/gside/db``), `db status` root reporting (list stays silent),
+and the wheel-bundled D1_marker seed materialized into a fresh user root.
 """
 
 from __future__ import annotations
@@ -18,8 +18,6 @@ from gside.config import (
     db_root_source,
     resolve_db_root,
 )
-
-_NO_REPO = Path("/nonexistent-repo-data")
 
 
 def _fake_bundle(tmp_path: Path) -> Path:
@@ -39,49 +37,38 @@ def _fake_bundle(tmp_path: Path) -> Path:
 
 class TestResolveDbRoot:
     def test_env_db_dir_wins(self, tmp_path: Path) -> None:
-        path, source = resolve_db_root(
-            {"GSIDE_DB_DIR": str(tmp_path / "custom-db")}, repo_data_dir=tmp_path
-        )
+        path, source = resolve_db_root({"GSIDE_DB_DIR": str(tmp_path / "custom-db")})
         assert path == tmp_path / "custom-db"
         assert source == DbRootSource.ENV
 
     def test_env_data_dir_appends_db(self, tmp_path: Path) -> None:
-        path, source = resolve_db_root(
-            {"GSIDE_DATA_DIR": str(tmp_path / "data")}, repo_data_dir=tmp_path
-        )
+        path, source = resolve_db_root({"GSIDE_DATA_DIR": str(tmp_path / "data")})
         assert path == tmp_path / "data" / "db"
         assert source == DbRootSource.ENV
 
     def test_env_db_dir_beats_data_dir(self, tmp_path: Path) -> None:
         path, _ = resolve_db_root(
             {"GSIDE_DB_DIR": str(tmp_path / "a"), "GSIDE_DATA_DIR": str(tmp_path / "b")},
-            repo_data_dir=_NO_REPO,
         )
         assert path == tmp_path / "a"
 
-    def test_blank_env_values_are_ignored(self, tmp_path: Path) -> None:
-        path, source = resolve_db_root(
-            {"GSIDE_DB_DIR": "  ", "GSIDE_DATA_DIR": ""}, repo_data_dir=tmp_path
-        )
-        assert source == DbRootSource.REPO
-        assert path == tmp_path / "db"
+    def test_blank_env_values_are_ignored(self) -> None:
+        path, source = resolve_db_root({"GSIDE_DB_DIR": "  ", "GSIDE_DATA_DIR": ""})
+        assert source == DbRootSource.XDG
+        assert path == Path.home() / ".local" / "share" / "gside" / "db"
 
-    def test_repo_checkout_wins_over_xdg(self, tmp_path: Path) -> None:
-        path, source = resolve_db_root(
-            {"XDG_DATA_HOME": str(tmp_path / "xdg")}, repo_data_dir=tmp_path
-        )
-        assert path == tmp_path / "db"
-        assert source == DbRootSource.REPO
+    def test_default_is_local_share(self) -> None:
+        path, source = resolve_db_root({})
+        assert path == Path.home() / ".local" / "share" / "gside" / "db"
+        assert source == DbRootSource.XDG
 
     def test_xdg_data_home_absolute(self, tmp_path: Path) -> None:
-        path, source = resolve_db_root(
-            {"XDG_DATA_HOME": str(tmp_path / "xdg")}, repo_data_dir=_NO_REPO
-        )
+        path, source = resolve_db_root({"XDG_DATA_HOME": str(tmp_path / "xdg")})
         assert path == tmp_path / "xdg" / "gside" / "db"
         assert source == DbRootSource.XDG
 
     def test_xdg_data_home_relative_is_ignored(self) -> None:
-        path, source = resolve_db_root({"XDG_DATA_HOME": "relative/path"}, repo_data_dir=_NO_REPO)
+        path, source = resolve_db_root({"XDG_DATA_HOME": "relative/path"})
         assert path == Path.home() / ".local" / "share" / "gside" / "db"
         assert source == DbRootSource.XDG
 
@@ -93,19 +80,17 @@ class TestResolveDbRoot:
 class TestDbRootSourceClassification:
     def test_env_candidate(self, tmp_path: Path) -> None:
         env = {"GSIDE_DB_DIR": str(tmp_path / "custom-db")}
-        assert db_root_source(tmp_path / "custom-db", env, repo_data_dir=_NO_REPO) == "env"
-
-    def test_repo_candidate(self, tmp_path: Path) -> None:
-        assert db_root_source(tmp_path / "db", {}, repo_data_dir=tmp_path) == "repo"
+        assert db_root_source(tmp_path / "custom-db", env) == "env"
 
     def test_xdg_candidate(self, tmp_path: Path) -> None:
         env = {"XDG_DATA_HOME": str(tmp_path / "xdg")}
-        assert (
-            db_root_source(tmp_path / "xdg" / "gside" / "db", env, repo_data_dir=_NO_REPO) == "xdg"
-        )
+        assert db_root_source(tmp_path / "xdg" / "gside" / "db", env) == "xdg"
+
+    def test_default_candidate(self) -> None:
+        assert db_root_source(Path.home() / ".local" / "share" / "gside" / "db", {}) == "xdg"
 
     def test_unknown_path_is_custom(self, tmp_path: Path) -> None:
-        assert db_root_source(tmp_path, {}, repo_data_dir=_NO_REPO) == "custom"
+        assert db_root_source(tmp_path, {}) == "custom"
 
 
 class TestStatusReportsRoot:
@@ -247,6 +232,4 @@ class TestIdentifyMultigeneSeeding:
 
 class TestEffectiveRootReported:
     def test_status_reports_the_effective_root_over_the_wire(self, tmp_path: Path) -> None:
-        # db_root_source defaults to the effective SPECIES_DB_DIR; on this
-        # machine (source checkout) that is the repo candidate.
-        assert db_root_source(SPECIES_DB_DIR) in ("env", "repo", "xdg")
+        assert db_root_source(SPECIES_DB_DIR) in ("env", "xdg")

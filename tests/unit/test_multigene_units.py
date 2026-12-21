@@ -15,6 +15,19 @@ from gside.analysis.multigene_identifier import (
 )
 from gside.marker_db import gene_from_seqid
 
+_REPO_DATA_DB = Path(__file__).resolve().parents[2] / "data" / "db"
+
+
+@pytest.fixture(autouse=True)
+def _use_repo_marker_data(monkeypatch):
+    """Unit tests pin the checked-in bundled marker data, not the user root."""
+    default = _REPO_DATA_DB / "D1_marker" / "default"
+    monkeypatch.setattr(config, "SPECIES_DB_DIR", _REPO_DATA_DB)
+    monkeypatch.setattr(mg, "_DEFAULT_MARKER_DIR", default)
+    monkeypatch.setattr(mg, "_MARKER_RULES", default / "marker_rules.yaml")
+    monkeypatch.setattr(mg, "_MARKERS_FASTA", default / "markers.fasta")
+    monkeypatch.setattr(mg, "_MARKER_METADATA", default / "metadata.yaml")
+
 
 class TestDbVersion:
     def test_missing_fasta_is_unknown(self, monkeypatch, tmp_path):

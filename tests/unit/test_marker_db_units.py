@@ -140,7 +140,12 @@ def test_resolve_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert db is not None and db.name == "envdb"
 
 
-def test_default_marker_db_is_bundled() -> None:
+def test_default_marker_db_is_bundled(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gside import config
+
+    monkeypatch.setattr(
+        config, "SPECIES_DB_DIR", Path(__file__).resolve().parents[2] / "data" / "db"
+    )
     db = marker_db.default_marker_db()
     assert db.custom is False
     assert db.name == marker_db.DEFAULT_MARKER_NAME

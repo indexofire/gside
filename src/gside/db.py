@@ -277,14 +277,16 @@ def db_setup(tier: str = "ani", source: str = "", index_format: str = "zip") -> 
     # the module-level downloaders, so they must not be captured in a table.
     results: dict[str, str] = {}
     if tier == "marker":
-        if _component_ready("marker", bundled=False):
+        # Always check for missing bundled marker entries (default + cpin),
+        # even when the default is already present, so ``marker:cpin`` can
+        # materialize its sibling on an existing root.
+        seeded = ensure_marker_seed()
+        if seeded:
+            results["marker"] = f"materialized from bundled marker data: {', '.join(seeded)}"
+        elif _component_ready("marker", bundled=False):
             results["marker"] = "already ready"
         else:
-            seeded = ensure_marker_seed()
-            if seeded:
-                results["marker"] = f"materialized from bundled wheel data: {', '.join(seeded)}"
-            else:
-                results["marker"] = "ERROR: bundled marker database is not available"
+            results["marker"] = "ERROR: bundled marker database is not available"
     if tier in ("ani", "all"):
         results["ani"] = _setup_component("ani", _install_panel, source)
     if tier in ("mash", "all"):
@@ -863,7 +865,7 @@ def _databases_payload() -> dict[str, Any]:
 def format_status(fmt: str) -> str:
     """``db status``: the same database view plus the effective root.
 
-    JSON adds ``root``/``root_source`` (env/repo/xdg/custom); the table
+    JSON adds ``root``/``root_source`` (env/xdg/custom); the table
     prepends a ``Database root:`` line; tsv/csv keep the machine schema
     unchanged (read the root from JSON when needed). ``db list`` renders the
     plain view without root reporting.

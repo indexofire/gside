@@ -80,7 +80,8 @@ root line. `--format json` adds `root`/`root_source` keys to the payload.
 
 ```bash
 gside db setup --tier ani            # ANI panel (the default target)
-gside db setup --tier marker         # marker seed (bundled; normally already ready)
+gside db setup --tier marker         # marker seed (bundled: default + cpin)
+gside db setup -d marker:cpin        # same seed, named cpin selection
 gside db setup --tier mash           # RefSeq MinHash sketch
 gside db setup --tier sourmash       # GTDB gather database (~3.9GB)
 gside db setup --tier sourmash --index-format rocksdb  # + fast index (~12GB)
@@ -95,6 +96,9 @@ GitHub release first and falls back to building from the bundled manifest
 MD5-verified. Setup returns a non-zero exit code if any step reports an
 error.
 
+`-d marker` and `-d marker:cpin` both materialize the bundled marker
+databases (`default` + `cpin`) into the database root from the wheel or, in a
+source checkout, the repo's `data/db`; any missing bundled sibling is copied.
 `--tier all` installs `ani` + `mash` only. The sourmash GTDB database
 (~3.9GB) is never included in `all`; run `gside db setup --tier sourmash`
 separately to provision it.
@@ -290,15 +294,15 @@ The database root resolves in this order (first hit wins):
 |---|---|---|
 | 1 | `GSIDE_DB_DIR` | the value itself |
 | 2 | `GSIDE_DATA_DIR` | `$GSIDE_DATA_DIR/db` |
-| 3 | Source checkout | `<repo>/data/db` |
-| 4 | XDG data home | `$XDG_DATA_HOME/gside/db`, else `~/.local/share/gside/db` |
+| 3 | XDG data home | `$XDG_DATA_HOME/gside/db`, else `~/.local/share/gside/db` |
 
-This follows the gspec datadir convention: pip-installed users get databases
-under their XDG data home (created automatically by `gside db setup`,
-mode 0o700), while a source checkout keeps using the repo's `data/db` so
-development workflows and already-provisioned large databases keep working.
-A relative or empty `$XDG_DATA_HOME` is ignored per the XDG Base Directory
-specification.
+This follows the gmlst/gspec datadir convention: every install — source
+checkout or installed package — defaults to the shared XDG data home
+(`~/.local/share/gside/db`; created automatically by `gside db setup`, mode
+0o700), with `$XDG_DATA_HOME/gside/db` taking precedence when it is set to an
+absolute path. A relative or empty `$XDG_DATA_HOME` is ignored per the XDG
+Base Directory specification. Use `GSIDE_DB_DIR` when you want to point at an
+existing in-repo database root.
 
 The wheel bundles the marker layer (`D1_marker/default` + `D1_marker/cpin`)
 as a seed: on a fresh install it is copied into the database root on first

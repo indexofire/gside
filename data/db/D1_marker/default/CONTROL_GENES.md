@@ -113,5 +113,5 @@ sequence when a verified reference genome is available.
    control_genes:
      <Species_name>: [rpob-<species>]
    ```
-6. Validate: `gside db validate <D1_marker path>` (gseek builds its cache
+6. Check: `gside db check <D1_marker path>` (gseek builds its cache
    index on first use)

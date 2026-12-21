@@ -46,7 +46,7 @@ TOOLS: list[dict[str, object]] = [
     _tool_entry(
         "db_status",
         "Check database readiness status. Returns JSON with per-layer ready/path info"
-        " plus the effective database root and its source (env/repo/xdg).",
+        " plus the effective database root and its source (env/xdg/custom).",
         dict(format=_FORMAT),
     ),
     _tool_entry(

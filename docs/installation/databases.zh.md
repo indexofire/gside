@@ -76,7 +76,8 @@ Database root: ~/.local/share/gside/db (source: xdg)
 
 ```bash
 gside db setup --tier ani            # ANI 面板（默认目标）
-gside db setup --tier marker         # marker 种子（随包，通常已就绪）
+gside db setup --tier marker         # marker 种子（随包：default + cpin）
+gside db setup -d marker:cpin        # 同上，按名称选择 cpin
 gside db setup --tier mash           # RefSeq MinHash sketch
 gside db setup --tier sourmash       # GTDB gather 数据库（约 3.9GB）
 gside db setup --tier sourmash --index-format rocksdb  # 额外构建快速索引（约 12GB）
@@ -89,7 +90,9 @@ gside db setup --tier all            # ani + mash（不含 sourmash / gtdbtk）
 sketch，失败后按随包 manifest 从 NCBI 下载基因组并构建。Mash sketch 从
 Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码。
 
-`--tier all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
+`-d marker` 与 `-d marker:cpin` 都会把随包的 marker 数据库（`default` +
+`cpin`）从 wheel 或源码仓库的 `data/db` 物化到数据库根目录；缺少任一 bundled
+成员时会补齐。`--tier all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
 `all` 中，需要单独执行 `gside db setup --tier sourmash`。
 
 `scan -m sourmash` 优先使用 `default/gtdb-k31.rocksdb/`，不存在时回退到
@@ -271,13 +274,13 @@ export GTDBTK_DATA_PATH=/path/to/D8_gtdbtk
 |---|---|---|
 | 1 | `GSIDE_DB_DIR` | 变量值本身 |
 | 2 | `GSIDE_DATA_DIR` | `$GSIDE_DATA_DIR/db` |
-| 3 | 源码 checkout | `<repo>/data/db` |
-| 4 | XDG 数据目录 | `$XDG_DATA_HOME/gside/db`，否则 `~/.local/share/gside/db` |
+| 3 | XDG 数据目录 | `$XDG_DATA_HOME/gside/db`，否则 `~/.local/share/gside/db` |
 
-这遵循 gspec 的 datadir 约定：pip 安装的用户使用 XDG 数据目录（由
-`gside db setup` 自动创建，权限 0o700），源码 checkout 则继续使用仓库内的
-`data/db`，方便开发和复用已配置的大数据库。相对路径或空的
-`$XDG_DATA_HOME` 按 XDG Base Directory 规范忽略。
+这遵循 gmlst/gspec 的 datadir 约定：无论源码 checkout 还是安装包，默认都使用
+共享的 XDG 数据目录（`~/.local/share/gside/db`，由 `gside db setup` 自动创建，
+权限 0o700）；设置了绝对路径的 `$XDG_DATA_HOME` 时优先使用
+`$XDG_DATA_HOME/gside/db`。相对路径或空的 `$XDG_DATA_HOME` 按 XDG Base
+Directory 规范忽略。需要复用仓库内已有数据库根目录时，设置 `GSIDE_DB_DIR`。
 
 wheel 内置 marker 层（`D1_marker/default` + `D1_marker/cpin`）作为种子：首次
 使用时复制到数据库根目录，因此任何 `gside db setup` 之前

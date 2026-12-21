@@ -136,7 +136,7 @@ Requirements:
 
 - IDs are unique.
 - The gene token is non-empty and is matched case-insensitively against rules.
-- `db validate` rejects malformed headers and rules referencing unknown genes.
+- `db check` rejects malformed headers and rules referencing unknown genes.
 
 ### `marker_rules.yaml`
 
@@ -172,11 +172,11 @@ version is the first 8 hex characters of a SHA-256 over FASTA + rules.
 ## Validation
 
 ```bash
-gside db validate my-markers
-gside db validate my-markers -f json
+gside db check my-markers
+gside db check my-markers -f json
 ```
 
-`db validate` checks:
+`db check` checks:
 
 - required files;
 - FASTA header shape and duplicate IDs;
@@ -214,7 +214,7 @@ such as `-m marker+sourmash`; the other methods keep using their layers. The
 same holds for `--db marker:food`.
 
 `--auto-setup` never installs custom databases. The custom DB is user-managed;
-`db validate` is the supported check.
+`db check` is the supported check.
 
 ## Python usage
 
@@ -251,7 +251,7 @@ with `+` when several databases ran), so downstream JSON remains traceable.
 - `db setup -d marker|ani|mash|sourmash|gtdbtk` installs a layer's default
   database; `-t/--tier` remains as the legacy spelling.
 - Custom databases do not participate in `db setup` / `db status`; `db list`
-  shows named databases, `db validate` checks marker layouts.
+  shows named databases, `db check` checks marker layouts.
 - Custom databases are aligned from their `markers.fasta` directly.
 - Sourmash databases accept `gtdb-reps-k31.zip` or `gtdb-k31.rocksdb/` (plus
   `lineages.csv`); `scan` prefers rocksdb and never converts automatically.

@@ -55,7 +55,7 @@ quorum (default: none). Use it when a rule mixes a genus signal with
 species-specific markers — e.g. `Salmonella_enterica` = `require: [inva]`
 plus at least one SPI-2 marker — so the specific markers alone can never
 fire the species call without the genus anchor. Every `require` entry must
-also appear in `genes` (validated by `gside db validate`).
+also appear in `genes` (validated by `gside db check`).
 
 ### min_identity
 
