@@ -14,7 +14,7 @@ gside scan <files...> [options]
 
 | Mode | Requires GTDB-Tk | FASTA | FASTQ | Notes |
 |---|---|---|---|---|
-| `marker` | no | ✅ | ✅ | FASTQ: reads mapped with minimap2 (`sr`/`map-ont`); per-gene breadth is the union of read alignments — ~1x genome coverage suffices |
+| `marker` | no | ✅ | ✅ | FASTQ: gseek read screening (minimap2 default, or `bwa-mem2`/`bowtie2` via `GSIDE_READ_ALIGNER`); per-gene breadth is the union of read alignments — ~1x genome coverage suffices |
 | `ani` | no | ✅ | ❌ | skani ANI |
 | `mash` | no | ✅ | ✅ | reads are sketched with `mash sketch -m 2 -r`; species-level at >=10x, strain calls unreliable |
 | `sourmash` | no | ✅ | ✅ | gather on read sketches (~4 min for a 10x 1.6Mb set); containment-ANI based |
@@ -30,7 +30,7 @@ mode/input mismatch exits 2. Community profiling moved to the gmeta tool.
 
 Paired-end FASTQ files with mate markers (`_R1`/`_R2`, `_1`/`_2`, `.1`/`.2`,
 `-1`/`-2`, optional `_001`, case-insensitive, `.gz` allowed) are grouped:
-both mates go to `marker` (one minimap2 run), `mash` and `sourmash` (one
+both mates go to `marker` (one gseek aligner run), `mash` and `sourmash` (one
 sketch each), and the payload reports the first mate as `contigs`. Unmatched
 files stay separate samples, so
 `gside scan A_R1.fq A_R2.fq B_R1.fq B_R2.fq -m marker` is **two** samples.
@@ -77,8 +77,8 @@ the arbitrated winner in `species` and expose the competing labels in
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
-| `-D`, `--db-dir` | option | auto | Database root (`$GSIDE_DB_DIR` or `data/db`) |
-| `-d`, `--db` | option | — | Repeatable `[LAYER:]NAME` database selection: a name under `data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/`, a directory path, or `default`. Selected databases run and their results are merged; see [Custom databases](custom-databases.md) |
+| `-D`, `--db-dir` | option | auto | Database root (`$GSIDE_DB_DIR`, else `$XDG_DATA_HOME/gside/db`, else `~/.local/share/gside/db`) |
+| `-d`, `--db` | option | — | Repeatable `[LAYER:]NAME` database selection: a name under the database root's `D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/`, a directory path, or `default`. Selected databases run and their results are merged; see [Custom databases](custom-databases.md) |
 | `--marker-db` | option | — | Custom marker DB directory (`markers.fasta` + `marker_rules.yaml`); alias for `-d marker:PATH`; see [Custom databases](custom-databases.md) |
 | `-f`, `--format` | option | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`, `--output PATH` | option | stdout | Write the report to PATH; every format (json/tsv/csv/md) streams as samples complete |
@@ -140,8 +140,8 @@ gside db status
 # ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
 # │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
 # ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
-# │ marker   │ default  │ ready    │ FASTA/FASTQ │ data/db/D1_marker/default│
-# │ gtdbtk   │ default  │ missing  │ FASTA       │ data/db/D5_gtdbtk/default│
+# │ marker   │ default  │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/default│
+# │ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default│
 # └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
 gside db status -f json    # {modes: {layer: [{name, default, ready, path}]}, layers: {...}}
@@ -172,12 +172,12 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
   `validate`. See [Databases](../installation/databases.md#genome-quality-databases).
 
 ```bash
-gside db setup --tier ani
-gside db setup --tier all
-gside db setup --tier sourmash
-gside db setup --tier sourmash --index-format rocksdb   # download + build the fast index
-gside db setup --tier gtdbtk --source /data/gtdbtk/release232
-gside db setup --tier ani --source /path/to/existing/data/db
+gside db setup -d ani
+gside db setup -d all
+gside db setup -d sourmash
+gside db setup -d sourmash --index-format rocksdb   # download + build the fast index
+gside db setup -d gtdbtk --source /data/gtdbtk/release232
+gside db setup -d ani --source /path/to/existing/data/db
 ```
 
 ### add
@@ -352,6 +352,8 @@ New scripts should use `scan`.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `GSIDE_DATA_DIR` | all | Data dir override; database root becomes `<value>/db` |
+| `GSIDE_MARKER_DB` | `scan -m marker` | Marker database directory override (same as `--marker-db`) |
+| `XDG_DATA_HOME` | all | XDG base dir; database root becomes `$XDG_DATA_HOME/gside/db` when absolute |
 | `GSIDE_DB_DIR` | all | Database root override (default `$XDG_DATA_HOME/gside/db`, else `~/.local/share/gside/db`) |
 | `GSIDE_PIXI_BIN` | all | Extra `bin/` for `blastn`/`minimap2`/`skani`/`mash`/… |
 | `GSIDE_READ_ALIGNER` | `scan` (reads mode) | Read aligner for marker screening: `minimap2` (default), `bwa-mem2` or `bowtie2`; all run through gseek |
@@ -368,6 +370,7 @@ New scripts should use `scan`.
 | `validate` | 0 | Both CheckM2 and GTDB-Tk ran (quality verdict does not matter) |
 | `validate` | 1 | `partial` or `error` (a tool/database is missing) |
 | `db setup` | 0 / 1 | 1 only when a result message starts with `ERROR` |
+| `db add` / `db check` | 0 / 1 | 1 when validation or import fails |
 | `db status` / `db list` / `--version` | 0 | Informational |
 
 ## Upgrading from 0.1.4

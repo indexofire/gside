@@ -14,13 +14,13 @@ API 处于 1.0 之前：可能新增可选参数，但现有位置参数与结�
 
 | 函数 | 外部工具 | 数据 |
 | --- | --- | --- |
-| `identify_multigene` | `blastn`, `makeblastdb` | 随包 `D1_marker` |
-| `identify_by_ani(mode="ani")` | `skani` | ani 层 |
-| `identify_by_ani(mode="mash")` | `mash` | mash 层 |
-| `identify_by_sourmash` | `sourmash` | sourmash 层 |
-| `identify_by_gtdbtk` | `gtdbtk` | `GTDBTK_DATA_PATH` |
-| `screen_reads` | `minimap2` | marker FASTA |
-| `validate_genome` | `checkm2`, `gtdbtk` | 外部数据库 |
+| `identify_multigene` | `blastn`, `makeblastdb` | 随包 `D1_marker` / 自定义 marker DB |
+| `identify_by_ani(mode="ani")` | `skani` | ani 层（`D2_ani/default` 或 `db_dir=`） |
+| `identify_by_ani(mode="mash")` | `mash` | mash 层（`D3_mash/default`） |
+| `identify_by_sourmash` | `sourmash` | sourmash 层（`D4_sourmash/default`） |
+| `identify_by_gtdbtk` | `gtdbtk` | `D5_gtdbtk/default` 或 `GTDBTK_DATA_PATH` |
+| `screen_reads` | `minimap2`（默认）、`bwa-mem2`、`bowtie2` | marker FASTA |
+| `validate_genome` | `checkm2`, `gtdbtk` | `CHECKM2DB` + `GTDBTK_DATA_PATH` |
 
 用 `GSIDE_DB_DIR` 或 `db_dir=` 指定非默认数据库根目录。工具从 `PATH` 和
 `GSIDE_PIXI_BIN` 解析。
@@ -74,8 +74,10 @@ ncbi = identify_by_gtdbtk(
 ```
 
 `identify_by_sourmash` 执行 GTDB gather，返回 `SourmashIdResult`。
-`identify_by_gtdbtk` 返回 `GtdbkResult`，需要 `GTDBTK_DATA_PATH`。
-`ncbi_metadata=` 会调用随 GTDB-Tk 安装的 `gtdb_to_ncbi_majority_vote`，并增加
+`identify_by_gtdbtk` 返回 `GtdbkResult`，优先使用已注册的 `D5_gtdbtk/default`，
+否则回退 `GTDBTK_DATA_PATH`。物种字符串统一规范化为 `Genus_species`；NCBI/GTDB
+命名差异处理见[鉴定模式](modes.zh.md#ncbigtdb)。`ncbi_metadata=`
+会调用随 GTDB-Tk 安装的 `gtdb_to_ncbi_majority_vote`，并增加
 `ncbi_classification` / `ncbi_species`，不覆盖 GTDB 结果。
 
 ## Reads（读段筛选）

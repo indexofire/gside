@@ -3,8 +3,8 @@
 Every identification layer owns one tier directory — ``D1_marker``,
 ``D2_ani``, ``D3_mash``, ``D4_sourmash`` or ``D5_gtdbtk`` — and databases
 live **inside** it, one subdirectory per database: the ``default`` database
-plus any number of named ones (``data/db/D1_marker/default``,
-``data/db/D1_marker/cpin``). The (layer, name) pair is unique because names
+plus any number of named ones (``<root>/D1_marker/default``,
+``<root>/D1_marker/cpin``). The (layer, name) pair is unique because names
 are unique inside a single directory. A ``-d/--db`` value resolves as:
 
 1. an existing directory path → used directly (layout must validate);
@@ -36,7 +36,7 @@ FAMILY_BY_MODE: dict[str, str] = {mode: mode for mode in LAYER_MODES}
 
 # Legacy mode spellings accepted in ``-d MODE:`` prefixes and normalized to
 # the canonical names (which mirror the tier directories).
-_FAMILY_ALIAS: dict[str, str] = {"panel": "ani", "mash_refseq": "mash", "mini": "marker"}
+_FAMILY_ALIAS: dict[str, str] = {"panel": "ani", "mash_refseq": "mash"}
 
 _TIER_DIR_BY_MODE: dict[str, str] = {
     "marker": "D1_marker",

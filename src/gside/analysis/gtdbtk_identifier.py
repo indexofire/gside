@@ -26,7 +26,7 @@ from gside.engine._env import require_bin, run_checked
 
 _UNAVAILABLE = (
     "GTDB-Tk not available — install gtdbtk and register D5_gtdbtk/default"
-    " (run: gside db setup --tier gtdbtk), or set GTDBTK_DATA_PATH"
+    " (run: gside db setup -d gtdbtk), or set GTDBTK_DATA_PATH"
     " (reference release must match the binary: R226 with 2.4.1-2.6.1,"
     " R232 with 2.7+; see https://ecogenomics.github.io/GTDBTk/)"
 )
@@ -216,7 +216,7 @@ def _resolve_targets(
                 raise RuntimeError(
                     f"GTDB-Tk database {base} is not valid: expected taxonomy/"
                     " plus markers/ or pplacer/, or a metadata.yaml data_path"
-                    " (run: gside db setup --tier gtdbtk --source <data-dir>)"
+                    " (run: gside db setup -d gtdbtk --source <data-dir>)"
                 )
             targets.append((base, data))
         return targets

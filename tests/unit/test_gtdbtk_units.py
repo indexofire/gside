@@ -263,7 +263,7 @@ class TestD5Databases:
     def test_invalid_selected_entry_is_actionable(self, tmp_path):
         bad = tmp_path / "D5_gtdbtk" / "bad"
         bad.mkdir(parents=True)
-        with pytest.raises(RuntimeError, match="db setup --tier gtdbtk"):
+        with pytest.raises(RuntimeError, match="db setup -d gtdbtk"):
             identify_by_gtdbtk(_contigs(tmp_path), dbs=[bad])
 
 

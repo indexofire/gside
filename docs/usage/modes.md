@@ -36,16 +36,17 @@ explicit combination (for example `-m marker+mash`).
 ### Principle
 
 The marker BLAST uses `-word_size 20` (validated on 764 genomes with no verdict/gene-set differences) and auto-tunes to `-t 8` for one input or `-t 2` with `-j` jobs for multi-file batches. **FASTA**: one BLAST scan of the contigs against the markers database
-(188 sequences). **FASTQ**: reads are mapped with minimap2 (`-x sr` for short
-reads, `-x map-ont` for long) and each gene's breadth is the union of the
-reference intervals covered by its primary alignments, divided by gene
-length (the same aggregate-breadth recipe as gspec's reads mode). Detected
+(188 sequences). **FASTQ**: gseek read screening maps reads with minimap2 by
+default (`-x sr` for short reads, `-x map-ont` for long; `GSIDE_READ_ALIGNER`
+can select `bwa-mem2` or `bowtie2` instead), and each gene's breadth is the
+union of the reference intervals covered by its primary alignments, divided by
+gene length (the same aggregate-breadth recipe as gspec's reads mode). Detected
 genes are then matched against the 48 combination rules
 (data-driven, `marker_rules.yaml`).
 
 Paired-end mates are detected from the file names (`_R1`/`_R2`, `_1`/`_2`,
-`.1`/`.2`) and mapped in one minimap2 run, so per-gene breadth is the union of
-both mates; they count as **one** sample.
+`.1`/`.2`) and mapped in one aligner invocation, so per-gene breadth is the
+union of both mates; they count as **one** sample.
 
 Reads only need ~1x genome coverage: 150 bp reads at 1x already reach
 60-80% breadth for 400-1000 bp marker genes (10x reaches ~99%). Marker
@@ -245,6 +246,33 @@ The result keeps `species`/`classification` as GTDB and adds
 from the filename. Translation failures add `ncbi_error` and do not discard
 the GTDB call.
 
+### Name normalization and NCBI vs GTDB
+
+Every layer passes its species string through `analysis/species_name.py`.
+Parsing takes the last `s__` rank from lineages, strips rank prefixes,
+accessions (`GCF_...`) and GTDB disambiguation suffixes (`Campylobacter_D
+jejuni` → `Campylobacter_jejuni`), maps `sp.`/`spp.`/placeholders to
+`Unknown`, emits `Genus_species`, and keeps trailing strain/subspecies detail
+in `strain` (`species_raw` preserves the original string).
+
+This is string canonicalization, **not a taxonomy synonym translator**: there
+is no built-in NCBI↔GTDB synonym table. Labels come from each layer's own
+database:
+
+- marker: species keys in `marker_rules.yaml` (curated names, including
+  deliberate genus labels such as `Shigella` and `Salmonella`);
+- ani / mash: `<db>/metadata.tsv` (or `taxa_map.tsv`) reference→species column;
+- sourmash: the last `;`-delimited rank in `<db>/lineages.csv`;
+- gtdbtk: the last `s__` rank of the GTDB lineage.
+
+Known nomenclature differences therefore stay visible: GTDB R232 reports
+*Clostridium perfringens* as `Sarcina_perfringens` and the *B. pseudomallei*
+clade as `Burkholderia_mallei`, while marker/ANI data use
+`Clostridium_perfringens` / `Burkholderia_pseudomallei`. `verdict.supporting`
+and `verdict.agreement` compare canonical labels exactly, so such spelling
+differences reduce agreement rather than being auto-aliased. Use
+`--gtdbtk-ncbi-metadata` when NCBI names are required from GTDB-Tk.
+
 ### Performance defaults
 
 `gside` auto-uses `-t 4` for gtdbtk when threads are omitted. Batch jobs are
@@ -256,7 +284,7 @@ host.
 ### Requirements
 
 - External GTDB-Tk install: the `gtdbtk` binary on PATH plus reference data.
-  Register one or more releases under `D5_gtdbtk` (`gside db setup --tier
+  Register one or more releases under `D5_gtdbtk` (`gside db setup -d
   gtdbtk --source <data-dir>`); without a D5 entry, `GTDBTK_DATA_PATH` (or
   `GTDBDB`) is used directly — see https://ecogenomics.github.io/GTDBTk/
 - Slow: minutes per genome (MAFFT + pplacer); pass `-t/--threads` through

@@ -18,15 +18,14 @@ contigs / reads
       ├── ANI (skani) ───┤
       ├── mash ──────────┼── 分层仲裁 ── 物种判定
       ├── sourmash ──────┤
-      ├── GTDB-Tk ───────┘
-      └── kraken2 / sylph ── 群落谱
+      └── GTDB-Tk ───────┘
 ```
 
 ## 特点
 
 - **库优先。** 通过 `gside.api` 直接调用各引擎，结果对象可用于流水线、notebook 和测试。
 - **五种分离株模式。** marker 基因、精选 ANI 面板、RefSeq mash、sourmash/GTDB、GTDB-Tk，按 L3 > L2 > L1 仲裁。
-- **两种群落模式。** Kraken2 + Bracken、sylph，或两者合并。
+  宏基因组群落分析位于 [gmeta](../gmeta)（`gmeta run`、`gmeta net build`）。
 - **组装质量评估。** CheckM2 完整度/污染度 + GTDB-Tk 分类。
 - **面向自动化。** 稳定 JSON 信封、结构化缺库错误、`--auto-setup`、机器可读数据库状态和 MCP 服务器。
 - **统一使用 gseek。** marker BLAST、read screening、mash、sourmash 和 ani/skani 均通过 [gseek](https://github.com/indexofire/gseek) 运行；gseek 是唯一的比对 API，没有子进程回退。
@@ -43,7 +42,7 @@ Python 包和随包分发的 marker 数据库会一起安装。比对器与参�
 
 ```text
 blastn, makeblastdb, minimap2, skani, mash, sourmash,
-kraken2, bracken, sylph, GTDB-Tk, CheckM2
+GTDB-Tk, CheckM2
 ```
 
 完整开发环境：
@@ -132,6 +131,8 @@ markers = SPECIES_DB_DIR / "D1_marker" / "default" / "markers.fasta"
 hits = screen_reads(("sample_R1.fq", "sample_R2.fq"), markers, threads=8)
 ```
 
+宏基因组群落分析（kraken2/bracken、sylph）已移至 [gmeta](../gmeta)。
+
 ### 组装质量
 
 ```python
@@ -147,7 +148,7 @@ print(validation.status)
 
 | 结果类型 | 形状 |
 | --- | --- |
-| ANI、sourmash、GTDB-Tk、kraken2、sylph | `MethodEnvelope`，有 `.to_dict()` |
+| ANI、sourmash、GTDB-Tk | `MethodEnvelope`，有 `.to_dict()` |
 | Marker 鉴定 | `MultiGeneResult.to_dict()` |
 | Read screening | `list[dict]` 行 |
 | 组装质量 | `ValidateResult.to_dict()` |
@@ -222,7 +223,7 @@ gside db status
 gside db list
 gside db status -f json
 gside db list -f tsv
-gside db setup --tier ani
+gside db setup -d ani
 ```
 
 | 层 | 内容 | 约大小 |

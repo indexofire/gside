@@ -53,7 +53,7 @@ def _sourmash_reference(db_dir: Path) -> Path:
         return db_zip
     raise RuntimeError(
         f"sourmash GTDB database not found in {db_dir}: expected gtdb-k31.rocksdb/"
-        " or gtdb-reps-k31.zip (run: gside db setup --tier sourmash); for a"
+        " or gtdb-reps-k31.zip (run: gside db setup -d sourmash); for a"
         " faster index run: gside db index -d sourmash --index-format rocksdb"
     )
 
@@ -67,7 +67,7 @@ def _gather_and_tax(
     lineages = db_dir / "lineages.csv"
     if not lineages.exists():
         raise RuntimeError(
-            f"sourmash lineages not found in {db_dir} (run: gside db setup --tier sourmash)"
+            f"sourmash lineages not found in {db_dir} (run: gside db setup -d sourmash)"
         )
     files = [contigs] if isinstance(contigs, (str, Path)) else list(contigs)
     rows = sourmash_gather(files, reference)

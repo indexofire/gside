@@ -1,7 +1,9 @@
 # Marker Gene Database
 
-The marker database (`data/db/D1_marker/`, the bundled **marker** layer) powers
-the default `-m marker` identification. It ships **two databases**:
+The marker database ships in the repository at `data/db/D1_marker/` (the
+bundled **marker** layer) and is materialized into the runtime database root
+(default `~/.local/share/gside/db/D1_marker/`). It powers the default
+`-m marker` identification and ships **two databases**:
 
 - `default` — 48 rules over 188 curated marker sequences;
 - `cpin` — 34 additional CPIN rules over 62 sequences, declaring
@@ -34,8 +36,9 @@ semantics.
 
 ## How marker identification works
 
-**FASTA**: the path below. **FASTQ**: minimap2 maps reads to the same
-`markers.fasta` (`-x sr` for short reads, `-x map-ont` for long), per-gene
+**FASTA**: the path below. **FASTQ**: gseek maps reads to the same
+`markers.fasta` (minimap2 `-x sr` for short reads / `-x map-ont` for long by
+default; `GSIDE_READ_ALIGNER` can select `bwa-mem2` or `bowtie2`), per-gene
 breadth is the union of the covered reference intervals, and the identity and
 rule thresholds are identical. Reads only need ~1x genome coverage; see
 [Identification Modes](modes.md#l1-marker-target-gene-combination).
@@ -427,8 +430,9 @@ overrides in `default` are 50% for *Shigella dysenteriae*/*S. boydii* and
 
 ## Customizing
 
-Edit `data/db/D1_marker/default/marker_rules.yaml` or
-`data/db/D1_marker/cpin/marker_rules.yaml` (fields documented in
+Edit the runtime copy at `~/.local/share/gside/db/D1_marker/default/marker_rules.yaml`
+or `~/.local/share/gside/db/D1_marker/cpin/marker_rules.yaml` (repository
+source paths are under `data/db/D1_marker/`; fields documented in
 [Marker Rules](../reference/marker-rules.md)). No index rebuild is needed:
 gseek fingerprints `markers.fasta` and refreshes its cached index when the
 file changes.

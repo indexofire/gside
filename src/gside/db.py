@@ -110,7 +110,6 @@ _TIER_INPUTS: dict[str, str] = {
 
 # Legacy setup spellings accepted by `db setup` and normalized to layers.
 _LEGACY_TIER_NAMES: dict[str, str] = {
-    "mini": "marker",
     "panel": "ani",
     "mash_refseq": "mash",
 }
@@ -355,7 +354,7 @@ def _build_sourmash_rocksdb(default_dir: Path, *, force: bool = False) -> str:
     zip_path = default_dir / SOURMASH_ZIP_NAME
     if not zip_path.is_file():
         return (
-            f"ERROR: {zip_path} not found; run: gside db setup --tier sourmash"
+            f"ERROR: {zip_path} not found; run: gside db setup -d sourmash"
             " (downloads gtdb-reps-k31.zip first)"
         )
     sourmash = which("sourmash")
@@ -889,8 +888,8 @@ def _database_rows() -> list[tuple[str, str, str, str, str]]:
 def format_databases(fmt: str) -> str:
     """Render the mode → database view for ``db list``/``db status``.
 
-    Every row is a database ``-d [MODE:]NAME`` can select: the default tier
-    database plus the named databases under ``data/db/<family>/``. The JSON
+    Every row is a database ``-d [MODE:]NAME`` can select: the layer's
+    default database plus any named databases under the database root. The JSON
     view additionally carries the installable ``layers`` (``db setup``) so
     machine consumers keep sizes and descriptions. Rendering also
     materializes the wheel-bundled marker seed so readiness is truthful on a
@@ -917,7 +916,7 @@ def format_databases(fmt: str) -> str:
         rows,
         caption=(
             "Select with: gside scan -d [MODE:]NAME · install default layers with:"
-            " gside db setup --tier <layer>"
+            " gside db setup -d <layer>"
         ),
     )
 

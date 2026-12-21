@@ -43,7 +43,7 @@ gside db status       # marker (D1_marker) must be ✅
 ```
 
 `db status` shows every database, its layer and path. Anything ❌ is missing
-and can be installed with `gside db setup --tier <layer>`.
+and can be installed with `gside db setup -d <layer>`.
 
 ## 4. First identification (seconds)
 

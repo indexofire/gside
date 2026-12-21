@@ -57,8 +57,9 @@ gside/
 
 1. Parse `-m` (single, `a+b`, or `all`) and infer FASTA/FASTQ per input.
 2. Validate mode/context/input — mismatches exit 2 **before** any tool runs.
-3. Dispatch each mode: marker → blastn (FASTA) or minimap2 read screening
-   (FASTQ); ani → skani; mash → mash; sourmash → gather; gtdbtk →
+3. Dispatch each mode: marker → blastn (FASTA) or gseek read screening
+   (FASTQ; minimap2 default, bwa-mem2/bowtie2 optional); ani → skani; mash → mash;
+   sourmash → gather; gtdbtk →
    GTDB-Tk classify_wf against a D5 database.
 4. Collect per-method payloads; a failure becomes `methods.<mode>.error`
    (with structured missing-database fields) and does not stop the others.

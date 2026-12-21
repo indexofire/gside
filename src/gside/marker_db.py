@@ -10,8 +10,10 @@ A marker database is a directory with:
 ``metadata.yaml`` (optional)
     ``name``, ``description``, and ``version`` for result provenance.
 
-The bundled database lives at ``data/db/D1_marker``. Custom databases can be
-any directory passed with ``--marker-db`` or ``$GSIDE_MARKER_DB``.
+The bundled database source tree lives at ``data/db/D1_marker`` and is
+materialized under the runtime database root (default
+``~/.local/share/gside/db/D1_marker``). Custom databases can be any directory
+passed with ``--marker-db``, ``$GSIDE_MARKER_DB``, or imported with ``db add``.
 """
 
 from __future__ import annotations

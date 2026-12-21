@@ -9,6 +9,9 @@
 data/db/D1_marker/marker_rules.yaml
 ```
 
+这是源码仓库路径；运行时的文件位于数据库根目录下（默认
+`~/.local/share/gside/db/D1_marker/`）。
+
 ## 规则结构
 
 ```yaml

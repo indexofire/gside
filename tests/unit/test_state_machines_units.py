@@ -151,8 +151,8 @@ def _missing_db_payload(
         "methods": {
             method: {
                 "method": method,
-                "error": f"{method} DB not found (run: gside db setup --tier {tier})",
-                "suggested_command": f"gside db setup --tier {tier}",
+                "error": f"{method} DB not found (run: gside db setup -d {tier})",
+                "suggested_command": f"gside db setup -d {tier}",
                 "missing_tier": tier,
             }
         },

@@ -1,7 +1,8 @@
 # 标记基因数据库
 
-标记基因数据库（`data/db/D1_marker/`，随仓库分发的 **marker** 层）驱动默认的
-`-m marker` 鉴定，随包提供**两个数据库**：
+标记基因数据库在源码仓库中位于 `data/db/D1_marker/`（随包分发的 **marker** 层），
+运行时会物化到数据库根目录（默认 `~/.local/share/gside/db/D1_marker/`）。它驱动
+默认的 `-m marker` 鉴定，随包提供**两个数据库**：
 
 - `default` —— 48 条规则 / 188 条精选 marker 序列；
 - `cpin` —— 34 条额外 CPIN 规则 / 62 条序列，声明 `extends: default`，因此
@@ -27,8 +28,9 @@ gside 是物种鉴定引擎：每条参考均锚定可核查的 NCBI/RefSeq acce
 
 ## marker 鉴定流程
 
-**FASTA**：见下述流程。**FASTQ**：用 minimap2 将读段比对到同一份
-`markers.fasta`（短读 `-x sr`，长读 `-x map-ont`），每个基因的 breadth 取
+**FASTA**：见下述流程。**FASTQ**：由 gseek 将读段比对到同一份
+`markers.fasta`（默认 minimap2，短读 `-x sr`、长读 `-x map-ont`；
+`GSIDE_READ_ALIGNER` 可改选 `bwa-mem2` 或 `bowtie2`），每个基因的 breadth 取
 覆盖到的参考区间并集，identity 与规则阈值完全相同。读段只需约 1× 基因组
 覆盖；详见[鉴定模式](modes.md)。
 
@@ -415,7 +417,8 @@ gside 是物种鉴定引擎：每条参考均锚定可核查的 NCBI/RefSeq acce
 
 ## 自定义
 
-编辑 `data/db/D1_marker/default/marker_rules.yaml` 或
-`data/db/D1_marker/cpin/marker_rules.yaml`（字段说明见
+编辑运行时副本 `~/.local/share/gside/db/D1_marker/default/marker_rules.yaml`
+或 `~/.local/share/gside/db/D1_marker/cpin/marker_rules.yaml`（源码仓库路径在
+`data/db/D1_marker/`；字段说明见
 [标记规则](../reference/marker-rules.zh.md)）。无需手动重建索引：gseek 会对
 `markers.fasta` 做指纹，文件变化时自动刷新缓存索引。

@@ -40,7 +40,10 @@ def _db_dir_option(func: Any) -> Any:
         "--db-dir",
         type=click.Path(file_okay=False),
         default=None,
-        help="Database root (default: $GSIDE_DB_DIR or data/db).",
+        help=(
+            "Database root (default: $GSIDE_DB_DIR, else $XDG_DATA_HOME/gside/db,"
+            " else ~/.local/share/gside/db)."
+        ),
     )(func)
 
 
@@ -437,9 +440,10 @@ def _scan_options(*, modes: list[str]) -> Any:
                 multiple=True,
                 metavar="[LAYER:]NAME",
                 help=(
-                    "Database(s) per layer: a name under the layer's tier directory"
-                    " (data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/<name>),"
-                    " 'default', an existing directory path, or LAYER:NAME when"
+                    "Database(s) per layer: a name under the database root's"
+                    " layer directory (D1_marker|D2_ani|D3_mash|D4_sourmash|"
+                    "D5_gtdbtk/<name>), 'default', an existing directory path, or"
+                    " LAYER:NAME when"
                     " several layers run together (legacy prefixes panel:==ani:,"
                     " mash_refseq:==mash: also work). Repeatable; selected databases"
                     " run and their results merge."
@@ -629,7 +633,7 @@ def db_status_cmd(output_format: str) -> None:
     default=None,
     metavar="[LAYER:]default",
     help="Install the default database of a layer: marker, ani, mash, sourmash,"
-    " gtdbtk (legacy panel/mash_refseq/mini accepted), LAYER:default, or 'all'.",
+    " gtdbtk (legacy panel/mash_refseq accepted), LAYER:default, or 'all'.",
 )
 @click.option(
     "-s",
@@ -688,8 +692,7 @@ _SETUP_MODE_TO_TIER = {
     "sourmash": "sourmash",
     "gtdbtk": "gtdbtk",
     "all": "all",
-    # legacy spellings
-    "mini": "marker",
+    # legacy spellings retained for downstream adapters
     "panel": "ani",
     "mash_refseq": "mash",
 }
@@ -1240,18 +1243,18 @@ def _render_table(payloads: list[dict[str, Any]], markdown: bool) -> str:
 
 def _structured_missing_db_fields(error: str) -> dict[str, str]:
     """Agent-friendly fields for a missing-database error (empty dict otherwise)."""
-    marker = "(run: gside db setup --tier "
+    marker = "(run: gside db setup "
     idx = error.find(marker)
     if idx == -1:
         return {}
-    raw_tier = error[idx + len(marker) :].split(")", 1)[0].strip()
-    tier = raw_tier.split()[0] if raw_tier else ""
-    if not tier:
+    parts = error[idx + len(marker) :].split(")", 1)[0].strip().split()
+    if len(parts) < 2 or parts[0] not in ("-d", "--tier"):
         return {}
+    tier = parts[1]
     from gside.db import _TIERS  # lazy: db.py is only needed for this lookup
 
     fields = {
-        "suggested_command": f"gside db setup --tier {tier}",
+        "suggested_command": f"gside db setup -d {tier}",
         "missing_tier": tier,
     }
     info = _TIERS.get(tier, {})

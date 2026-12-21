@@ -53,8 +53,9 @@ marker / ani / mash / sourmash / gtdbtk / all 六种单菌株模式（宏基因�
 
 1. 解析 `-m`（单模式、`a+b`、`all`），按扩展名推断每个输入的 FASTA/FASTQ
 2. 校验模式/上下文/输入——不匹配时在**任何工具启动前**以退出码 2 结束
-3. 分发：marker → blastn（FASTA）或 minimap2 读段筛查（FASTQ）；ani →
-   skani；mash → mash；sourmash → gather；gtdbtk → GTDB-Tk classify_wf
+3. 分发：marker → blastn（FASTA）或 gseek 读段筛查（FASTQ；默认 minimap2，可选
+   bwa-mem2/bowtie2）；ani → skani；mash → mash；sourmash → gather；gtdbtk →
+   GTDB-Tk classify_wf
    （使用 D5 数据库）
 4. 汇总各方法结果；失败写入 `methods.<mode>.error`（含结构化缺库字段），
    不阻断其他方法

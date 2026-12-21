@@ -221,6 +221,30 @@ gside scan contigs.fna -m gtdbtk \
 古菌使用 `ar53_metadata.tsv.gz`；程序按文件名自动选择参数。翻译失败会增加
 `ncbi_error`，但不会丢弃 GTDB 结果。
 
+### 名称规范化与 NCBI/GTDB 差异
+
+所有层都通过 `analysis/species_name.py` 规范化物种字符串：从谱系中取最后一个
+`s__` 位阶，去掉位阶前缀、登录号（`GCF_...`）和 GTDB 消歧后缀
+（`Campylobacter_D jejuni` → `Campylobacter_jejuni`），把 `sp.`/`spp.`/占位符
+转为 `Unknown`，输出 `Genus_species`，并把末尾的菌株/亚种信息保留在 `strain`
+（原始字符串保留在 `species_raw`）。
+
+这只是字符串规范化，**不是分类学同义词翻译**：项目没有内建的 NCBI↔GTDB
+同义词表。各层标签来自自己的数据库：
+
+- marker：`marker_rules.yaml` 中的 species 键（人工维护的名称，包括有意保留的
+  `Shigella`、`Salmonella` 属级标签）；
+- ani / mash：`<db>/metadata.tsv`（或 `taxa_map.tsv`）的 reference→species 列；
+- sourmash：`<db>/lineages.csv` 中按 `;` 分隔的最后一段；
+- gtdbtk：GTDB 谱系的最后一个 `s__` 位阶。
+
+因此已知命名差异会原样保留：GTDB R232 把 *Clostridium perfringens* 报为
+`Sarcina_perfringens`，把 *B. pseudomallei* 分支报为 `Burkholderia_mallei`，
+而 marker/ANI 数据使用 `Clostridium_perfringens` / `Burkholderia_pseudomallei`。
+`verdict.supporting` 与 `verdict.agreement` 按规范标签精确比较，这类拼写差异会
+降低一致数而不会自动别名合并。需要 GTDB-Tk 同时给出 NCBI 名称时，使用
+`--gtdbtk-ncbi-metadata`。
+
 ### 性能默认值
 
 未显式指定线程时，gside 对 gtdbtk 自动使用 `-t 4`。批量任务按内存自适应：
@@ -231,7 +255,7 @@ gside scan contigs.fna -m gtdbtk \
 ### 依赖
 
 - 外部安装的 GTDB-Tk：PATH 中的 `gtdbtk` 二进制 + 参考数据。可把一个或多个
-  版本注册到 `D5_gtdbtk`（`gside db setup --tier gtdbtk --source <data-dir>`）；
+  版本注册到 `D5_gtdbtk`（`gside db setup -d gtdbtk --source <data-dir>`）；
   没有 D5 条目时直接使用 `GTDBTK_DATA_PATH`（或 `GTDBDB`）——见
   https://ecogenomics.github.io/GTDBTk/
 - 较慢：每基因组分钟级（MAFFT + pplacer）；可用 `-t/--threads` 提线程

@@ -12,7 +12,7 @@
 `scan` 接受可重复的 `-d/--db [LAYER:]NAME` 参数，取值按以下顺序解析：
 
 1. 已存在的目录路径 → 直接使用；
-2. `data/db/D<layer>/<name>/` 下的命名库（见下）；
+2. `<数据库根目录>/D<layer>/<name>/` 下的命名库（见下）；
 3. 保留名 `default` → 该层的默认数据库。
 
 ```bash
@@ -36,11 +36,12 @@ gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 
 ### 层目录
 
-命名数据库放在数据库根目录（`data/db/`，`--db-dir` 可整体移动）下各层的
+命名数据库放在数据库根目录（默认 `~/.local/share/gside/db/`，或
+`$XDG_DATA_HOME/gside/db`；可用 `GSIDE_DB_DIR` 或 `--db-dir` 覆盖）下各层的
 目录中：
 
 ```text
-data/db/
+<数据库根目录>/
 ├── D1_marker/               # marker 层：一个子目录一个数据库
 │   ├── default/             # 随包默认库（markers.fasta + 规则）
 │   └── cpin/                # 随包发行的 CPIN 扩展库
@@ -142,9 +143,9 @@ FASTA header 采用 gspec 风格的竖线契约：
 示例：
 
 ```text
->markers~~~tlh~~~MY001 thermolabile hemolysin
+>gside|db=my_vibrio_panel|gene=tlh|acc=MY001|func=primary|note=thermolabile hemolysin
 ATGCGT...
->markers~~~tdh~~~MY002 thermostable direct hemolysin
+>gside|db=my_vibrio_panel|gene=tdh|acc=MY002|func=primary|note=thermostable direct hemolysin
 ATGCGT...
 ```
 
@@ -152,7 +153,9 @@ ATGCGT...
 
 - ID 唯一；
 - gene token 非空，匹配规则时大小写不敏感；
-- `db check` 会拒绝 malformed header 和引用未知 gene 的规则。
+- `db check` 会拒绝 malformed header 和引用未知 gene 的规则；
+- 旧式 `markers~~~<gene>~~~<accession>` header 仍兼容已有用户库，但新库应使用上面的
+  pipe header 契约。
 
 ### `marker_rules.yaml`
 

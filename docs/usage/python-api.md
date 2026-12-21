@@ -17,13 +17,13 @@ Each function needs the same external tools and reference data as its CLI mode:
 
 | Function | External tools | Data |
 | --- | --- | --- |
-| `identify_multigene` | `blastn`, `makeblastdb` | bundled `D1_marker` |
-| `identify_by_ani(mode="ani")` | `skani` | ani layer |
-| `identify_by_ani(mode="mash")` | `mash` | mash layer |
-| `identify_by_sourmash` | `sourmash` | sourmash layer |
-| `identify_by_gtdbtk` | `gtdbtk` | `GTDBTK_DATA_PATH` |
-| `screen_reads` | `minimap2` | marker FASTA |
-| `validate_genome` | `checkm2`, `gtdbtk` | external databases |
+| `identify_multigene` | `blastn`, `makeblastdb` | bundled `D1_marker` / custom marker DB |
+| `identify_by_ani(mode="ani")` | `skani` | ani layer (`D2_ani/default` or `db_dir=`) |
+| `identify_by_ani(mode="mash")` | `mash` | mash layer (`D3_mash/default`) |
+| `identify_by_sourmash` | `sourmash` | sourmash layer (`D4_sourmash/default`) |
+| `identify_by_gtdbtk` | `gtdbtk` | `D5_gtdbtk/default` or `GTDBTK_DATA_PATH` |
+| `screen_reads` | `minimap2` (default), `bwa-mem2`, `bowtie2` | marker FASTA |
+| `validate_genome` | `checkm2`, `gtdbtk` | `CHECKM2DB` + `GTDBTK_DATA_PATH` |
 
 Set `GSIDE_DB_DIR` or pass `db_dir=` to use a non-default database root. Tools
 are resolved from `PATH` and `GSIDE_PIXI_BIN`; see
@@ -80,8 +80,10 @@ ncbi = identify_by_gtdbtk(
 ```
 
 `identify_by_sourmash` performs a GTDB gather and returns `SourmashIdResult`.
-`identify_by_gtdbtk` returns `GtdbkResult` and requires a GTDB-Tk database
-configured through `GTDBTK_DATA_PATH`. `ncbi_metadata=` runs the bundled
+`identify_by_gtdbtk` returns `GtdbkResult` and uses `D5_gtdbtk/default` when
+registered, else `GTDBTK_DATA_PATH`. Species strings are canonicalized to
+`Genus_species`; see [modes](modes.md#name-normalization-and-ncbi-vs-gtdb) for
+how NCBI/GTDB naming differences are handled. `ncbi_metadata=` runs the bundled
 `gtdb_to_ncbi_majority_vote` utility and adds `ncbi_classification` /
 `ncbi_species` without replacing the GTDB call.
 

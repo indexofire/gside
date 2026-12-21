@@ -25,7 +25,7 @@ two sketch downloads.
 ### Multiple databases per layer
 
 ```text
-data/db/
+~/.local/share/gside/db/
 ├── D1_marker/
 │   ├── default/             # bundled marker database
 │   └── cpin/                # bundled CPIN extension (extends: default)
@@ -63,34 +63,34 @@ Database root: ~/.local/share/gside/db (source: xdg)
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
 ├──────────┼──────────┼──────────┼─────────────┼────────────────────────────────┤
-│ marker   │ default  │ ready    │ FASTA/FASTQ │ …/data/db/D1_marker/default    │
-│ marker   │ cpin     │ ready    │ FASTA/FASTQ │ …/data/db/D1_marker/cpin       │
-│ ani      │ default  │ missing  │ FASTA       │ …/data/db/D2_ani/default       │
-│ mash     │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D3_mash/default      │
-│ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D4_sourmash/default  │
-│ gtdbtk   │ default  │ missing  │ FASTA       │ …/data/db/D5_gtdbtk/default    │
+│ marker   │ default  │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/default    │
+│ marker   │ cpin     │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/cpin       │
+│ ani      │ default  │ missing  │ FASTA       │ …/gside/db/D2_ani/default       │
+│ mash     │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D3_mash/default      │
+│ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D4_sourmash/default  │
+│ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default    │
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
 `db status` prepends the effective database root and its source
-(`env`/`repo`/`xdg`); `gside db list` prints the same table without the
+(`env`/`xdg`/`custom`); `gside db list` prints the same table without the
 root line. `--format json` adds `root`/`root_source` keys to the payload.
 
 ### Install / update
 
 ```bash
-gside db setup --tier ani            # ANI panel (the default target)
-gside db setup --tier marker         # marker seed (bundled: default + cpin)
+gside db setup -d ani            # ANI panel (the default target)
+gside db setup -d marker         # marker seed (bundled: default + cpin)
 gside db setup -d marker:cpin        # same seed, named cpin selection
-gside db setup --tier mash           # RefSeq MinHash sketch
-gside db setup --tier sourmash       # GTDB gather database (~3.9GB)
-gside db setup --tier sourmash --index-format rocksdb  # + fast index (~12GB)
+gside db setup -d mash           # RefSeq MinHash sketch
+gside db setup -d sourmash       # GTDB gather database (~3.9GB)
+gside db setup -d sourmash --index-format rocksdb  # + fast index (~12GB)
 gside db index -d sourmash --index-format rocksdb      # build from existing zip
-gside db setup --tier gtdbtk         # register D5_gtdbtk/default (external data)
-gside db setup --tier all            # ani + mash (excludes sourmash and gtdbtk)
+gside db setup -d gtdbtk         # register D5_gtdbtk/default (external data)
+gside db setup -d all            # ani + mash (excludes sourmash and gtdbtk)
 ```
 
-With no `--tier`, setup targets `ani`. ANI tries the prebuilt sketch from the
+With no `-d`/`--tier`, setup targets `ani`. ANI tries the prebuilt sketch from the
 GitHub release first and falls back to building from the bundled manifest
 (downloading genomes from NCBI). Mash is downloaded from Zenodo and
 MD5-verified. Setup returns a non-zero exit code if any step reports an
@@ -99,8 +99,8 @@ error.
 `-d marker` and `-d marker:cpin` both materialize the bundled marker
 databases (`default` + `cpin`) into the database root from the wheel or, in a
 source checkout, the repo's `data/db`; any missing bundled sibling is copied.
-`--tier all` installs `ani` + `mash` only. The sourmash GTDB database
-(~3.9GB) is never included in `all`; run `gside db setup --tier sourmash`
+`-d all` installs `ani` + `mash` only. The sourmash GTDB database
+(~3.9GB) is never included in `all`; run `gside db setup -d sourmash`
 separately to provision it.
 
 `scan -m sourmash` prefers `default/gtdb-k31.rocksdb/` and falls back to
@@ -127,9 +127,9 @@ database (a symlink is created, no data is copied):
 ```bash
 # after installing/downloading GTDB-Tk data
 export GTDBTK_DATA_PATH=/data/gtdbtk/release232
-gside db setup --tier gtdbtk
+gside db setup -d gtdbtk
 # or register a specific source while ignoring the environment
-gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+gside db setup -d gtdbtk --source /data/gtdbtk/release232
 ```
 
 This creates `D5_gtdbtk/default -> /data/gtdbtk/release232`. Readiness
@@ -141,8 +141,8 @@ for compatibility, but `gside db status` reports D5 as missing.
 Named GTDB-Tk databases let several releases coexist:
 
 ```bash
-ln -s /data/gtdbtk/release232 data/db/D5_gtdbtk/r232
-ln -s /data/gtdbtk/release226 data/db/D5_gtdbtk/r226
+ln -s /data/gtdbtk/release232 ~/.local/share/gside/db/D5_gtdbtk/r232
+ln -s /data/gtdbtk/release226 ~/.local/share/gside/db/D5_gtdbtk/r226
 gside scan contigs.fna -m gtdbtk -d gtdbtk:r232 -d gtdbtk:r226
 ```
 
@@ -173,7 +173,7 @@ Override it at setup time if you mirror a different build:
 
 ```bash
 export GSIDE_SOURMASH_SIG_SHA256=<sha256-of-your-zip>
-gside db setup --tier sourmash
+gside db setup -d sourmash
 ```
 
 ### Copy from an existing local database directory
@@ -182,7 +182,7 @@ If you already have the databases on disk (for example from another machine
 or a previous checkout), skip the download and copy them directly:
 
 ```bash
-gside db setup --tier all --source /path/to/existing/data/db
+gside db setup -d all --source /path/to/existing/data/db
 ```
 
 `--source` copies local layer data for `marker`/`ani`/`mash`/`sourmash`.
@@ -315,7 +315,7 @@ as a seed: on a fresh install it is copied into the database root on first
 use, so `gside scan -m marker` works before any `gside db setup`.
 
 `gside db status` reports the effective root and where it came from
-(`env`/`repo`/`xdg`/`custom`) — JSON as `root`/`root_source`, table as a
+(`env`/`xdg`/`custom`) — JSON as `root`/`root_source`, table as a
 `Database root:` line; `gside db list` keeps the plain database view.
 
 | Variable | Default | Description |
@@ -327,7 +327,8 @@ use, so `gside scan -m marker` works before any `gside db setup`.
 
 ## Custom Marker Rules
 
-Edit `data/db/D1_marker/default/marker_rules.yaml`:
+Edit the runtime copy at `~/.local/share/gside/db/D1_marker/default/marker_rules.yaml`
+(in a repository checkout the tracked source is `data/db/D1_marker/default/marker_rules.yaml`):
 
 ```yaml
 - species: Mycobacterium_tuberculosis

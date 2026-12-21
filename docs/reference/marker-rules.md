@@ -9,6 +9,9 @@ adding new species requires only a rule entry, no code changes.
 data/db/D1_marker/marker_rules.yaml
 ```
 
+That is the repository source path; at runtime the file lives under the
+database root (default `~/.local/share/gside/db/D1_marker/`).
+
 ## Rule Structure
 
 ```yaml

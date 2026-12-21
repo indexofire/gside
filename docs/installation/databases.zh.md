@@ -23,7 +23,7 @@ gside 的参考数据库按五个**层**（D1–D5）组织。层名、扫描模
 ### 每层多个数据库
 
 ```text
-data/db/
+~/.local/share/gside/db/
 ├── D1_marker/
 │   ├── default/             # 随包 marker 数据库
 │   └── cpin/                # 随包 CPIN 扩展（extends: default）
@@ -59,41 +59,41 @@ Database root: ~/.local/share/gside/db (source: xdg)
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
 ├──────────┼──────────┼──────────┼─────────────┼────────────────────────────────┤
-│ marker   │ default  │ ready    │ FASTA/FASTQ │ …/data/db/D1_marker/default    │
-│ marker   │ cpin     │ ready    │ FASTA/FASTQ │ …/data/db/D1_marker/cpin       │
-│ ani      │ default  │ missing  │ FASTA       │ …/data/db/D2_ani/default       │
-│ mash     │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D3_mash/default      │
-│ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/data/db/D4_sourmash/default  │
-│ gtdbtk   │ default  │ missing  │ FASTA       │ …/data/db/D5_gtdbtk/default    │
+│ marker   │ default  │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/default    │
+│ marker   │ cpin     │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/cpin       │
+│ ani      │ default  │ missing  │ FASTA       │ …/gside/db/D2_ani/default       │
+│ mash     │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D3_mash/default      │
+│ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D4_sourmash/default  │
+│ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default    │
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
-`db status` 会先输出实际数据库根目录及其来源（`env`/`repo`/`xdg`）；
+`db status` 会先输出实际数据库根目录及其来源（`env`/`xdg`/`custom`）；
 `gside db list` 输出同样的表但不带根目录行。`--format json` 在载荷中增加
 `root`/`root_source` 键。
 
 ### 安装 / 更新
 
 ```bash
-gside db setup --tier ani            # ANI 面板（默认目标）
-gside db setup --tier marker         # marker 种子（随包：default + cpin）
+gside db setup -d ani            # ANI 面板（默认目标）
+gside db setup -d marker         # marker 种子（随包：default + cpin）
 gside db setup -d marker:cpin        # 同上，按名称选择 cpin
-gside db setup --tier mash           # RefSeq MinHash sketch
-gside db setup --tier sourmash       # GTDB gather 数据库（约 3.9GB）
-gside db setup --tier sourmash --index-format rocksdb  # 额外构建快速索引（约 12GB）
+gside db setup -d mash           # RefSeq MinHash sketch
+gside db setup -d sourmash       # GTDB gather 数据库（约 3.9GB）
+gside db setup -d sourmash --index-format rocksdb  # 额外构建快速索引（约 12GB）
 gside db index -d sourmash --index-format rocksdb      # 从已有 zip 构建
-gside db setup --tier gtdbtk         # 注册 D5_gtdbtk/default（外部数据）
-gside db setup --tier all            # ani + mash（不含 sourmash / gtdbtk）
+gside db setup -d gtdbtk         # 注册 D5_gtdbtk/default（外部数据）
+gside db setup -d all            # ani + mash（不含 sourmash / gtdbtk）
 ```
 
-不带 `--tier` 时默认安装 `ani`。ANI 会先尝试从 GitHub Release 下载预构建
+不带 `-d`/`--tier` 时默认安装 `ani`。ANI 会先尝试从 GitHub Release 下载预构建
 sketch，失败后按随包 manifest 从 NCBI 下载基因组并构建。Mash sketch 从
 Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码。
 
 `-d marker` 与 `-d marker:cpin` 都会把随包的 marker 数据库（`default` +
 `cpin`）从 wheel 或源码仓库的 `data/db` 物化到数据库根目录；缺少任一 bundled
-成员时会补齐。`--tier all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
-`all` 中，需要单独执行 `gside db setup --tier sourmash`。
+成员时会补齐。`-d all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
+`all` 中，需要单独执行 `gside db setup -d sourmash`。
 
 `scan -m sourmash` 优先使用 `default/gtdb-k31.rocksdb/`，不存在时回退到
 `default/gtdb-reps-k31.zip`；不会自动转换。rocksdb 是可选派生索引：zip 与
@@ -116,9 +116,9 @@ GTDB-Tk 参考数据约 98GB，由官方 GTDB-Tk 工具安装，gside 不负责�
 ```bash
 # 安装/下载 GTDB-Tk 数据后
 export GTDBTK_DATA_PATH=/data/gtdbtk/release232
-gside db setup --tier gtdbtk
+gside db setup -d gtdbtk
 # 或忽略环境变量，注册指定目录
-gside db setup --tier gtdbtk --source /data/gtdbtk/release232
+gside db setup -d gtdbtk --source /data/gtdbtk/release232
 ```
 
 这会创建 `D5_gtdbtk/default -> /data/gtdbtk/release232`。就绪判定要求存在
@@ -130,8 +130,8 @@ GTDB-Tk 标志目录：`taxonomy/`，以及 `markers/` 或 `pplacer/`。
 命名 GTDB-Tk 数据库可让多个版本共存：
 
 ```bash
-ln -s /data/gtdbtk/release232 data/db/D5_gtdbtk/r232
-ln -s /data/gtdbtk/release226 data/db/D5_gtdbtk/r226
+ln -s /data/gtdbtk/release232 ~/.local/share/gside/db/D5_gtdbtk/r232
+ln -s /data/gtdbtk/release226 ~/.local/share/gside/db/D5_gtdbtk/r226
 gside scan contigs.fna -m gtdbtk -d gtdbtk:r232 -d gtdbtk:r226
 ```
 
@@ -160,7 +160,7 @@ SOURMASH_SIG_SHA256 = 6f3cc74f0bdcf6f84466ba91f87d6f2bf30081d5814bdf006cafd1e9cb
 
 ```bash
 export GSIDE_SOURMASH_SIG_SHA256=<sha256-of-your-zip>
-gside db setup --tier sourmash
+gside db setup -d sourmash
 ```
 
 ### 从本地数据库目录复制
@@ -168,7 +168,7 @@ gside db setup --tier sourmash
 如果已有数据库（例如来自另一台机器或旧 checkout），可跳过下载直接复制：
 
 ```bash
-gside db setup --tier all --source /path/to/existing/data/db
+gside db setup -d all --source /path/to/existing/data/db
 ```
 
 `--source` 对 `marker`/`ani`/`mash`/`sourmash` 复制本地层数据；对 `gtdbtk`
@@ -291,7 +291,7 @@ wheel 内置 marker 层（`D1_marker/default` + `D1_marker/cpin`）作为种子�
 使用时复制到数据库根目录，因此任何 `gside db setup` 之前
 `gside scan -m marker` 就能工作。
 
-`gside db status` 报告实际根目录及其来源（`env`/`repo`/`xdg`/`custom`）——
+`gside db status` 报告实际根目录及其来源（`env`/`xdg`/`custom`）——
 JSON 为 `root`/`root_source`，表格为 `Database root:` 行；`gside db list`
 保持纯数据库视图。
 
@@ -304,7 +304,8 @@ JSON 为 `root`/`root_source`，表格为 `Database root:` 行；`gside db list`
 
 ## 自定义 marker 规则
 
-编辑 `data/db/D1_marker/default/marker_rules.yaml`：
+编辑运行时副本 `~/.local/share/gside/db/D1_marker/default/marker_rules.yaml`
+（源码仓库中跟踪的源文件是 `data/db/D1_marker/default/marker_rules.yaml`）：
 
 ```yaml
 - species: Mycobacterium_tuberculosis

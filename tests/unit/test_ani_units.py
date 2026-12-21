@@ -162,7 +162,7 @@ class TestMashThresholds:
 
 class TestMashFailures:
     def test_missing_db_raises_with_setup_hint(self, tmp_path):
-        with pytest.raises(RuntimeError, match="gside db setup --tier mash"):
+        with pytest.raises(RuntimeError, match="gside db setup -d mash"):
             identify_by_ani("q.fna", mode="mash", db_dir=tmp_path)
 
 

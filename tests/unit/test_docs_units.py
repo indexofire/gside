@@ -135,7 +135,7 @@ class TestGseekFloor:
         pixi = (_REPO / "pixi.toml").read_text(encoding="utf-8")
         floor_pixi = re.search(r'^gseek = ">=([^"]+)"', pixi, re.MULTILINE).group(1)
         assert floor_pyproject == floor_pixi
-        assert tuple(map(int, floor_pyproject.split("."))) >= (0, 10, 2)
+        assert tuple(map(int, floor_pyproject.split("."))) >= (0, 10, 8)
 
 
 class TestCoverageFloorConsistency:

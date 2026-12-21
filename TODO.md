@@ -17,6 +17,8 @@
       `"Shigella"`(实测),门控行为不变;gside 新 JSON 字段经 `.get()`
       读取,无严格校验,兼容
 - [x] 中文锚点:mkdocs 启用 attr_list,`#reads-mode-depth-gate` 精确锚点
+- [x] 2026-12-21 审计:移除 `mini` 别名；数据库根目录改为 XDG 默认；
+      `db check` 更名并新增 `db add`；同步中英文文档与命名转换说明
 
 ## 仍开放
 
@@ -34,8 +36,8 @@
       sylph 95%、sourmash 96%、kraken2/db/cli 99%
 - [ ] 提交后推送 + CI 观察一次(CI 无 gitignore 数据库,预计 ~97%,floor 95)
 
-## 本机最终验证状态(2026-11-03)
+## 本机最终验证状态(2026-12-21)
 
 ruff check/format ✅;pyright 0 错误 ✅;`mkdocs build --strict` ✅;
-**864 tests 全部通过(集成 0 跳过)** ✅;总覆盖 **99.0%**;
-D1_marker(bundled)+ D2_ani(panel)+ D3_mash(mash)已配置。
+**968 passed / 65 skipped**；总覆盖 **99.77%**；
+D1_marker(bundled) + D2_ani(panel) 已配置；D3/D4/D5 大数据库与 GTDB-Tk 未配置。

@@ -16,8 +16,8 @@ marker 结果额外携带 reads 模式深度门控字段（`control_gene`、`con
 
 ```json
 "databases": [
-  {"name": "food", "version": "9c1f2ab3", "path": "/data/db/marker/food"},
-  {"name": "lab2026", "version": "2026.1", "path": "/data/db/marker/lab2026"}
+  {"name": "food", "version": "9c1f2ab3", "path": "~/.local/share/gside/db/D1_marker/food"},
+  {"name": "lab2026", "version": "2026.1", "path": "~/.local/share/gside/db/D1_marker/lab2026"}
 ]
 ```
 

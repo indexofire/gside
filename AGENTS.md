@@ -29,7 +29,7 @@ pip install -e .[dev]
 ```
 
 Bioinformatics binaries come from the pixi `default` env; the Python package is
-pip-installed (editable). `pip install -e .[dev]` adds pytest/ruff/mypy/mkdocs.
+pip-installed (editable). `pip install -e .[dev]` adds pytest/ruff/pyright/mkdocs.
 
 ---
 
@@ -42,7 +42,9 @@ pixi run -e dev python -m gside scan contigs.fna --mode all
 
 # Database management
 pixi run -e dev python -m gside db status
-pixi run -e dev python -m gside db setup --tier ani   # ani (default) | marker | mash | sourmash | gtdbtk | all
+pixi run -e dev python -m gside db setup -d ani   # ani (default) | marker | mash | sourmash | gtdbtk | all
+pixi run -e dev python -m gside db add -t marker -i ./my-marker -n my-marker
+pixi run -e dev python -m gside db check ./my-marker
 
 # After pip install -e ., the console script is also available
 gside scan contigs.fna --mode ani
@@ -110,14 +112,13 @@ CI (`.github/workflows/test.yml`, pip channel): ruff check + format --check,
 `pyright src/gside/` (must stay zero), `pytest -q --cov=src/gside`.
 Binary-needing tests skip gracefully without conda tools; full runs happen
 in the pixi dev env locally.
-Baseline (2026-12-06): **955 tests** (unit + integration, DBs provisioned),
-total coverage **100%** after the gseek-only cleanup. Local coverage must never
-drop below its last high-water mark (100 with `D2_ani`/`D3_mash` provisioned;
-CI without the gitignored databases sits lower but above the 95 floor).
+Baseline (2026-12-21, `D2_ani` provisioned; large D3/D4/D5 DBs and GTDB-Tk
+absent): **1033 collected / 968 passed / 65 skipped**, total coverage
+**99.77%**. Local coverage must never drop below its last high-water mark.
 Enforced by `[tool.coverage.report] fail_under = 95` in `pyproject.toml` —
 the 95 floor exists because CI checkouts lack the gitignored databases and
-sit ~2pts below a provisioned local run; raise it every time the CI floor
-climbs.
+external tools; raise the floor in pyproject, pixi, CI and this file together
+(`test_floors_agree`) when the CI floor climbs.
 
 ---
 
@@ -201,9 +202,9 @@ TDD is mandatory for all behavior changes and bug fixes. No exceptions.
 - `-D/--db-dir`, `-f/--format` and `-t/--threads` are built by the shared factories `_db_dir_option` / `_format_option` / `_threads_option` in `cli.py` — add new commands through them so flags never drift
 - Agent-friendly outputs: `scan` defaults to JSON on stdout and supports `-f json|tsv|md|csv`; `-o` writes the payload to a file (row formats flushed per row as inputs complete — a mid-batch failure persists the prefix; json single document at the end; stdout stays empty, notice on stderr); `db status|list` render the layer→database view (`-d` selections; JSON also carries installable `layers`) and accept `--format table|tsv|csv|json`; `db setup` accepts `--format text|json` (json routes progress to stderr); `-V -J` prints version as JSON
 - Subcommands: `scan` / `db` group (`list|setup|add|check|index`; `status` is a hidden alias of `list` — same mode→database view; `add` validates with `db_registry.validate_database` and copies into `D<layer>/<name>`, gtdbtk symlinked) / `mcp` (MCP stdio server) / `--version`; entry `gside.cli:main`
-- `species` is a **hidden compatibility alias** for `scan`; bacmap still calls `gside species`, so keep it until that pin moves
+- `species` is a **hidden compatibility alias** for `scan`; bacmap still calls `gside species`, so keep it until that pin moves. `panel`/`mash_refseq` mode and `layer:` aliases are also retained because bacmap's `gside_species.py` adapter maps canonical modes onto them for older gside CLIs. `mini` was removed (no downstream caller).
 - Mode choices: `marker|ani|mash|sourmash|gtdbtk|all` — canonical names mirror the layer directories (D1..D5) and the `db setup` vocabulary; legacy `panel`/`mash_refseq` spellings normalize to `ani`/`mash` at `_split_modes`. Do not invent modes. `-m` also accepts `+` combinations (`marker+sourmash`): `_split_modes` dedupes in order, `all` cannot be combined, and `_validate_scan` checks **every** component against the input kind
-- Layer vocabulary is fixed: `D1_marker`=marker, `D2_ani`=ani, `D3_mash`=mash, `D4_sourmash`=sourmash, `D5_gtdbtk`=gtdbtk. Every layer can hold `default` plus named databases; `db setup` targets use those five names (plus `all` = ani+mash). Do not expose `mini`/`panel`/`mash_refseq` as public tier names — they are compatibility inputs only.
+- Layer vocabulary is fixed: `D1_marker`=marker, `D2_ani`=ani, `D3_mash`=mash, `D4_sourmash`=sourmash, `D5_gtdbtk`=gtdbtk. Every layer can hold `default` plus named databases; `db setup` targets use those five names (plus `all` = ani+mash). Do not expose `panel`/`mash_refseq` as public tier names — they are compatibility inputs only.
 - Input kinds are inferred from the extension (`.fna/.fa/.fasta` vs `.fq/.fastq`, `.gz` stripped) and validated **before** any tool runs: `_MODE_INPUTS` in `cli.py` defines the matrix (marker/mash/sourmash accept both; ani/gtdbtk are FASTA-only — skani and GTDB-Tk need assemblies). `all` expands to the full isolate list and is validated component-by-component, so `all` needs FASTA. Update the matrix and docs together when adding a mode
 - `--db-dir` overrides the database root for one invocation
 - `validate` is assembly QC (CheckM2 + GTDB-Tk), not a scan mode and **not** marker-based: no `-m`; `-o/--output-dir` is required and takes a **directory** (file is always `validation.json`), unlike `scan -o` (a file); `-t/--threads` feeds both tools. Exit 0 only when both tools ran; `partial`/`error` exit 1. The report carries schema/genome/parameters/software/tools/quality/taxonomy/status/errors/created_at
@@ -215,7 +216,7 @@ src/gside/
 ├── __init__.py
 ├── cli.py                    # Entry point; all-mode runner + _arbitrate()
 ├── config.py                 # DATA_DIR / SPECIES_DB_DIR / pixi binary discovery
-├── db.py                     # gside db status/setup/list + downloaders
+├── db.py                     # db status/list/setup/add/check/index + downloaders
 ├── db_registry.py            # Named per-layer databases: -d resolution/enumeration
 ├── mcp.py                    # MCP stdio server: JSON-RPC protocol + serve loop (`gside mcp`)
 ├── mcp_schemas.py            # MCP tools/list declarations (species/db_status/db_list/db_setup)
@@ -229,7 +230,7 @@ src/gside/
     ├── _envelope.py              # Shared {analysis_type,method,database,result}
     ├── _thresholds.py            # Shared ANI_HIGH/ANI_MEDIUM + ani_confidence()
     ├── species_name.py           # Genus_species canonicalizer (bacmap contract)
-    ├── read_screening.py         # FASTQ marker screening via minimap2 (gspec recipe)
+    ├── read_screening.py         # FASTQ marker screening via gseek aligners (default minimap2)
     ├── multigene_identifier.py   # L1 marker rules (blastn, live)
     ├── ani_identifier.py         # L2 ani/mash (live)
     ├── sourmash_identifier.py    # L2 sourmash (needs external binary + GTDB db)
@@ -290,7 +291,7 @@ testpaths = ["tests"]
 9. **Keep `engine/` gseek-only** — `gseek_bridge`/`types`/`hits` plus `_env` for tools without a gseek adapter. Do not reintroduce subprocess alignment backends, engine switches, or shadow-comparison scaffolding.
 10. **Docs come in en/zh pairs** — every `docs/**/*.md` change needs the matching `.zh.md` update, and `mkdocs build --strict` must pass
 11. **TDD is non-negotiable** — failing test first, then implementation; every new line covered; coverage never goes down (see TDD section)
-12. **Keep `pyright` at zero and CI green** — `pixi run -e dev typecheck` must report 0 errors (quarantined files are excluded in `pyproject.toml`, not waived); `.github/workflows/test.yml` must pass before merge
+12. **Keep `pyright` at zero and CI green** — `pixi run -e dev typecheck` must report 0 errors; `.github/workflows/test.yml` must pass before merge
 
 ## Known Gotchas (read before touching these areas)
 
@@ -298,18 +299,19 @@ testpaths = ["tests"]
 - **Binary discovery**: `GSIDE_PIXI_BIN` env → repo `.pixi/envs/default/bin` → `~/.pixi/envs/default/bin` → `PATH` (`config.py`). There is no machine-specific path in the package; point `GSIDE_PIXI_BIN` at a conda env when the tools live elsewhere.
 - **gseek is the only alignment engine**: `gseek_bridge` uses `gseek.align` for marker BLAST + FASTQ screening and `gseek.distance(external_reference=True)` for mash/sourmash/skani. There is no `GSIDE_ENGINE` switch, subprocess fallback, shadow mode, or `engine/backends/` package. gtdbtk and `validate` have no gseek adapter and keep their CLI integration. gseek>=0.10.8 is the runtime dependency floor. See `docs/development/gseek-migration.md`.
 - **`gside species` never fails loud**: check `methods.<mode>.error` in JSON, not the exit code.
-- **Marker on FASTQ**: `analysis/read_screening.py` maps reads to the marker FASTA through `gseek.align` (minimap2 `-x sr` short / `-x map-ont` long with `secondary=no` and `cigar=True`; bwa-mem2/bowtie2 use gseek's primary-only SAM path). Per-gene breadth is the union of reference intervals across primary alignments, identity is the alignment-weighted `nmatch/alen`; alignments with MAPQ < `min_mapq` (default 20, from `metadata.yaml`) are dropped before aggregation. Reads mode then applies a depth gate (`min_depth=5x`, `min_relative_depth=10%` of a single-copy control gene, `sample_median` fallback) before the rule engine — assembly mode is unchanged. Measured on a 1.65Mb genome: 10x -> 98-99% breadth, 1x -> 60-79% (still high), 0.3x -> Unknown. No assembly step, no read->FASTA conversion. Minimap2 is a declared pixi dependency.
+- **Marker on FASTQ**: `analysis/read_screening.py` maps reads to the marker FASTA through `gseek.align` (minimap2 `-x sr` short / `-x map-ont` long with `secondary=no` and `cigar=True`; bwa-mem2/bowtie2 use gseek's primary-only SAM path). Per-gene breadth is the union of reference intervals across primary alignments, identity is the alignment-weighted `nmatch/alen`; alignments with MAPQ < `min_mapq` (default 20, from `metadata.yaml`) are dropped before aggregation. Reads mode then applies a depth gate (`min_depth=5x`, `min_relative_depth=10%` of a single-copy control gene, `sample_median` fallback) before the rule engine — assembly mode is unchanged. Measured on a 1.65Mb genome: 10x -> 98-99% breadth, 1x -> 60-79% (still high), 0.3x -> Unknown. No assembly step, no read->FASTA conversion. `GSIDE_READ_ALIGNER` (or `aligner=`) switches between minimap2 (default, declared pixi dependency), bwa-mem2 and bowtie2; all go through gseek.
 - **Marker BLAST tuning**: `-word_size 20` is the validated default (764 genomes, zero verdict/gene-set differences vs 11); `_auto_tune_scan` in `cli.py` uses `-t 8` for one input and `-t 2` plus CPU-derived `-j` for multi-file marker/ani/mash batches (cap 8; gseek mash cap 4 until its batch thread scaling is fixed). gtdbtk defaults to `-t 4` and a memory-aware batch cap (~20 GiB per concurrent classify_wf, max 4; Linux `MemAvailable`; explicit -j/-t win).
 - **Marker thresholds**: global `_MIN_IDENTITY=85.0` / `_MIN_COVERAGE=60.0` / `_HIGH_CONF=90.0` gate `detected_markers` and `exclude_genes`. Rule matching uses each rule's own `min_identity`/`min_coverage` (defaults 90/60) against every raw hit of the gene, so the two *Campylobacter* rules with `min_coverage: 50` really do accept 50-60% coverage. `priority_over` is used by the Shigella species rules (they suppress the genus/E. coli fallback).
 - **B. pseudomallei and B. mallei are one genomic species** (ANI ~99.5%; GTDB rs226 labels the clade `s__Burkholderia mallei`). Default marker rule: `glgb-bp` (GlgB, required anchor; 99.6–100% across 100 clinical genomes, B. thailandensis 73.3%) + `bima-bp`/`sctn-bp` virulence reporters. `cpin` adds BimA(Bm) at `min_identity: 98` (3/100 pseudomallei carry a Bm-like allele at 96.2–96.4%) with `priority_over`; dropping below 98 mislabels those pseudomallei as mallei.
 - **Panel thresholds**: ANI ≥ 95 + AF ≥ 0.65 → high; 93–95 → medium. Mash identity ≥ 0.97 → high, 0.90–0.97 → medium.
 - **Mash/sourmash on reads are species-level, not assembly-grade ANI**: mash sketches reads with `-m 2 -r` (Mash paper: species correct, best strain often wrong; distance inflates with coverage/error; 10x-100x recommended). sourmash `sketch` accepts FASTQ and `gather` is built for unassembled reads, but the result is a containment profile, not an assembly-vs-assembly ANI, and short reads are not individually classified.
 - **Arbitration is layer-first**: `(layer, confidence-rank)` tuple — gtdbtk=3 beats any L2 hit, any L2 hit beats any L1 hit, and within a layer `medium` now beats `low` (`cli.py:_arbitrate`). `verdict.basis` stays the single winning method (bacmap maps it to a validated `method`); `verdict.supporting` + `verdict.agreement` expose cross-method corroboration (exact label match; pathotype labels (DEC/EIEC) are no longer emitted — they belong to gspec).
-- **Missing-database errors are structured**: alongside `methods.<mode>.error`, the payload carries `suggested_command` / `missing_tier` / `estimated_size` and `help_url` (from `gside.db._TIERS`). `species --auto-setup` installs the layer once (progress on stderr) and retries that method. With an explicit `--db-dir`, auto-setup is skipped (user-managed root). GTDB-Tk's reference data is external (~98GB); `db setup --tier gtdbtk` registers it as a D5 symlink (`--source` or `GTDBTK_DATA_PATH`) and never downloads it.
-- **`sourmash` needs its GTDB db**: provisioned via pixi (`sourmash>=4.9`) + `gside db setup --tier sourmash` (~3.9GB rs226 reps, renamed in place). `scan -m sourmash` auto-prefers `gtdb-k31.rocksdb/` (built explicitly with `gside db index -d sourmash --index-format rocksdb`) over the zip; the build writes a sibling `gtdb-k31.rocksdb.json` size/SHA256 sidecar so gseek skips the 12GB tree hash. `gather` output is read from `-o` file, never `--csv -` (unsupported flag). Confidence comes from the gather containment ANI (`average_containment_ani`, 95/93 bands, shared with ani); the old `f_unique_weighted` 0.90/0.70 bands remain only as a fallback when that column is absent. `possible_mixture` requires >=2 **distinct species** at >=10% with ANI >=93 — multiple strains of one species do not trigger it.
-- **DB download verification**: ani pins SHA256, mash MD5 (Zenodo only publishes MD5), sourmash lineages + signature SHA256. The sourmash signature zip has no upstream digest; `SOURMASH_SIG_SHA256` was pinned after a locally verified download (complete size, zip integrity, 143,385 k=31 DNA signatures, CC0) and `GSIDE_SOURMASH_SIG_SHA256` overrides it at setup time. Tar extraction uses `filter="data"`. All pinned artifacts live in the GitHub release tag `db-v0.1` (ani panel) — re-pin `PANEL_SHA256` whenever the release asset is replaced.
+- **Missing-database errors are structured**: alongside `methods.<mode>.error`, the payload carries `suggested_command` / `missing_tier` / `estimated_size` and `help_url` (from `gside.db._TIERS`). `species --auto-setup` installs the layer once (progress on stderr) and retries that method. With an explicit `--db-dir`, auto-setup is skipped (user-managed root). GTDB-Tk's reference data is external (~98GB); `db setup -d gtdbtk` registers it as a D5 symlink (`--source` or `GTDBTK_DATA_PATH`) and never downloads it.
+- **`sourmash` needs its GTDB db**: provisioned via pixi (`sourmash>=4.9`) + `gside db setup -d sourmash` (~3.9GB rs226 reps, renamed in place). `scan -m sourmash` auto-prefers `gtdb-k31.rocksdb/` (built explicitly with `gside db index -d sourmash --index-format rocksdb`) over the zip; the build writes a sibling `gtdb-k31.rocksdb.json` size/SHA256 sidecar so gseek skips the 12GB tree hash. `gather` output is read from `-o` file, never `--csv -` (unsupported flag). Confidence comes from the gather containment ANI (`average_containment_ani`, 95/93 bands, shared with ani); the old `f_unique_weighted` 0.90/0.70 bands remain only as a fallback when that column is absent. `possible_mixture` requires >=2 **distinct species** at >=10% with ANI >=93 — multiple strains of one species do not trigger it.
+- **DB download verification**: ani pins SHA256, mash MD5 (Zenodo only publishes MD5), sourmash lineages + signature SHA256. The sourmash signature zip has no upstream digest; `SOURMASH_SIG_SHA256` was pinned after a locally verified download (complete size, zip integrity, 143,385 k=31 DNA signatures, CC0) and `GSIDE_SOURMASH_SIG_SHA256` overrides it at setup time. Tar extraction uses `filter="data"`. All pinned artifacts live in the GitHub release tag `db-v0.2` (ani panel) — re-pin `PANEL_SHA256` whenever the release asset is replaced.
 - **`engine/` is a thin gseek adapter**: `gseek_bridge.py` owns every `gseek.align`/`gseek.distance` call, `types.py` holds `AniHit`/`KmerDistance`, `hits.py` holds the BLAST `Hit` row, and `_env.py` keeps `require_bin`/`run_checked` for GTDB-Tk. Tests monkeypatch `gseek_bridge` functions or `_require_gseek`; there are no per-tool backends to stub.
 - **GTDB-Tk NCBI translation is opt-in**: `scan -m gtdbtk --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz` runs GTDB-Tk's bundled `gtdb_to_ncbi_majority_vote` and adds `ncbi_classification` + canonical `ncbi_species`; GTDB fields stay untouched. `ar53_*` is inferred from the filename. Translator failure adds `ncbi_error` and keeps the GTDB call. The GTDB metadata table is not part of the R232 reference directory and must be downloaded separately.
 - **GTDB-Tk labels follow GTDB, not NCBI**: R232 classifies *Clostridium perfringens* as `Sarcina perfringens` (GTDB revision), so `gtdbtk` output uses `Sarcina_perfringens`; `result.classification` preserves the full GTDB lineage. This is nomenclature, not a misidentification. `database.version` reads `metadata.yaml` first, then GTDB-Tk's own `metadata/metadata.txt` (`VERSION_DATA=r232` → `R232`), so a bare D5 symlink still reports its release.
+- **No built-in NCBI↔GTDB synonym table**: `species_name.py` normalizes strings only (last `s__` rank, rank/accession/GTDB-suffix stripping, placeholders -> `Unknown`). Per-layer labels come from their own data (marker `marker_rules.yaml`; ani/mash `metadata.tsv`/`taxa_map.tsv`; sourmash `lineages.csv`; gtdbtk GTDB lineage). `verdict.supporting`/`agreement` compare canonical labels exactly, so GTDB aliases (`Sarcina_perfringens`, `Burkholderia_mallei`) do not auto-merge with NCBI/marker names (`Clostridium_perfringens`, `Burkholderia_pseudomallei`). `--gtdbtk-ncbi-metadata` runs GTDB-Tk's bundled majority-vote translator when NCBI names are needed.
 - **Species name contract is `Genus_species`**: every layer emits the underscored label via `analysis/species_name.py` (`apply_species_name`) and keeps the tool string in `species_raw`, the strain in `strain`. The normalizer strips GTDB `s__` ranks, a leading `GCF_/GCA_` accession (sourmash names look like `GCF_... Campylobacter jejuni`), and GTDB disambiguation suffixes (`Campylobacter_D jejuni` → `Campylobacter_jejuni`, `Vibrio_A cholerae` → `Vibrio_cholerae`); `sp.`/`sp036004205`/`unidentified`/`Unknown` collapse to `Unknown`. marker labels are already contract form (`Salmonella_enterica`, `Salmonella_bongori`, `Salmonella` genus fallback, `Bacillus_anthracis`, `Bacillus_cereus_group` complex fallback, `Vibrio_parahaemolyticus`, `Escherichia_coli`, `Shigella`, `Shigella_flexneri`) and pass through untouched — never "reduce" them to two tokens. `Shigella` is a deliberate genus-level label (CPIN: every serovar report as `Shigella`; serovar typing belongs to gspec). bacmap's `canonical_from_verdict` only accepts `[A-Za-z]+(?:_[A-Za-z0-9]+)+`, so a spaced or dotted label breaks it.
 - **FASTA header contract (gspec-style pipes)**: `>gside|db=<database>|gene=<gene>|acc=<accession>|func=<role>|note=<text>` where func is primary/confirm/typing/virulence/control; the single parser is `marker_db.gene_from_seqid` (legacy `markers~~~<gene>~~~<acc>` headers keep parsing for user DBs). `func=control` entries are single-copy depth controls mapped in `metadata.yaml: control_genes`; they never appear in `detected_markers` and are not rule genes.

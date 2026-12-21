@@ -244,7 +244,7 @@ gside db status
 gside db list
 gside db status -f json
 gside db list -f tsv
-gside db setup --tier ani
+gside db setup -d ani
 ```
 
 | Layer | Contents | Approx. size |

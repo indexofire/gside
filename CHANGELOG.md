@@ -6,6 +6,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- `gside db add -t <layer> -i <dir> -n <name> [--force] [-f json]`: validate
+  a custom database directory with the shared layer validator and install it
+  under `<database-root>/D<layer>/<name>/` (gtdbtk is symlinked).
+- `gside db check -t <layer>` validates all five layer layouts; the default
+  remains `marker`. `db setup -d marker:cpin` materializes the bundled marker
+  siblings (default + cpin).
+
+### Changed
+
+- Default database root follows gmlst/gspec XDG resolution:
+  `GSIDE_DB_DIR` > `GSIDE_DATA_DIR/db` > `$XDG_DATA_HOME/gside/db` >
+  `~/.local/share/gside/db`; source checkouts no longer shadow it. Marker
+  seeding falls back to the repo `data/db` seed when package data is absent.
+- Renamed `gside db validate` to `gside db check`.
+- Error hints and docs prefer `db setup -d <layer>` over the legacy
+  `-t/--tier` spelling. Removed the obsolete `mini` setup alias; `species`
+  and `panel`/`mash_refseq` remain for downstream bacmap compatibility.
+- Documented species-name normalization and the absence of a built-in
+  NCBI↔GTDB synonym table (optional GTDB-Tk majority-vote translation remains).
+
 ## [0.2.6] - 2026-12-06
 
 ### Removed

@@ -12,7 +12,7 @@ named databases, and one identification run can select several of them.
 `scan` takes repeatable `-d/--db [LAYER:]NAME` values. A value resolves as:
 
 1. an existing directory path → used directly;
-2. a name under `data/db/D<layer>/<name>/` (see below);
+2. a name under `<database-root>/D<layer>/<name>/` (see below);
 3. the reserved name `default` → the layer's default database.
 
 ```bash
@@ -37,10 +37,11 @@ gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 ### Layer directories
 
 Named databases live under the layer directory inside the database root
-(`data/db/` unless `--db-dir` moves it):
+(default `~/.local/share/gside/db/`, or `$XDG_DATA_HOME/gside/db`; override
+with `GSIDE_DB_DIR` or `--db-dir`):
 
 ```text
-data/db/
+<database-root>/
 ├── D1_marker/               # marker layer: one subdirectory per database
 │   ├── default/             # bundled default (markers.fasta + rules)
 │   └── cpin/                # bundled CPIN extension (ships with gside)
@@ -151,9 +152,9 @@ Headers follow the gspec-style pipe contract:
 Example:
 
 ```text
->markers~~~tlh~~~MY001 thermolabile hemolysin
+>gside|db=my_vibrio_panel|gene=tlh|acc=MY001|func=primary|note=thermolabile hemolysin
 ATGCGT...
->markers~~~tdh~~~MY002 thermostable direct hemolysin
+>gside|db=my_vibrio_panel|gene=tdh|acc=MY002|func=primary|note=thermostable direct hemolysin
 ATGCGT...
 ```
 
@@ -162,6 +163,8 @@ Requirements:
 - IDs are unique.
 - The gene token is non-empty and is matched case-insensitively against rules.
 - `db check` rejects malformed headers and rules referencing unknown genes.
+- Legacy `markers~~~<gene>~~~<accession>` headers are still accepted for older
+  user databases, but new databases should use the pipe contract above.
 
 ### `marker_rules.yaml`
 

@@ -46,9 +46,9 @@ def _missing_db_payload(contigs="q.fna", method="sourmash", tier=None, size="~3.
         "methods": {
             method: {
                 "method": method,
-                "error": f"{tier} database not found in /x (run: gside db setup --tier {tier})",
+                "error": f"{tier} database not found in /x (run: gside db setup -d {tier})",
                 "missing_tier": tier,
-                "suggested_command": f"gside db setup --tier {tier}",
+                "suggested_command": f"gside db setup -d {tier}",
                 "estimated_size": size,
             }
         },
@@ -151,7 +151,7 @@ class TestRunSpeciesBatch:
 
     def test_identify_one_mash_missing_db_surfaces_error(self, tmp_path):
         payload = _identify_one("q.fna", "mash", db_dir=str(tmp_path))
-        assert "gside db setup --tier mash" in payload["methods"]["mash"]["error"]
+        assert "gside db setup -d mash" in payload["methods"]["mash"]["error"]
         assert payload["verdict"]["species"] == "Unknown"
         assert payload["verdict"]["confidence"] == "low"
 
@@ -440,7 +440,7 @@ class TestDbOutputFormats:
         assert "│ MODE" in result.output
         assert "┌" in result.output and "└" in result.output
         assert "ready" in result.output and "missing" in result.output
-        assert "gside db setup --tier <layer>" in result.output
+        assert "gside db setup -d <layer>" in result.output
 
     def test_list_tsv(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
@@ -890,7 +890,7 @@ class TestStructuredErrorFields:
         payload = _identify_one("q.fna", "sourmash", db_dir=str(tmp_path))
         method = payload["methods"]["sourmash"]
         assert method["missing_tier"] == "sourmash"
-        assert method["suggested_command"] == "gside db setup --tier sourmash"
+        assert method["suggested_command"] == "gside db setup -d sourmash"
         assert method["estimated_size"] == "~3.9GB"
         assert method["error"].startswith("sourmash GTDB database not found")
 
@@ -898,7 +898,7 @@ class TestStructuredErrorFields:
         payload = _identify_one("q.fna", "mash", db_dir=str(tmp_path))
         method = payload["methods"]["mash"]
         assert method["missing_tier"] == "mash"
-        assert method["suggested_command"] == "gside db setup --tier mash"
+        assert method["suggested_command"] == "gside db setup -d mash"
         assert method["estimated_size"] == "~179MB"
 
     def test_plain_error_has_no_structured_fields(self, monkeypatch):
@@ -918,15 +918,15 @@ class TestStructuredErrorFields:
     def test_helper_extracts_known_tiers(self):
         from gside.cli import _structured_missing_db_fields as fields
 
-        assert fields("ani db gone (run: gside db setup --tier ani)") == {
-            "suggested_command": "gside db setup --tier ani",
+        assert fields("ani db gone (run: gside db setup -d ani)") == {
+            "suggested_command": "gside db setup -d ani",
             "missing_tier": "ani",
             "estimated_size": "~130MB sketch / ~1GB genomes",
         }
         assert fields("no setup hint here") == {}
-        assert fields("(run: gside db setup --tier )") == {}
-        assert fields("missing (run: gside db setup --tier gtdbtk --source /x)") == {
-            "suggested_command": "gside db setup --tier gtdbtk",
+        assert fields("(run: gside db setup -d )") == {}
+        assert fields("missing (run: gside db setup -d gtdbtk --source /x)") == {
+            "suggested_command": "gside db setup -d gtdbtk",
             "missing_tier": "gtdbtk",
             "estimated_size": "~98GB (external)",
             "help_url": "https://ecogenomics.github.io/GTDBTk/",
@@ -1357,7 +1357,7 @@ class TestCoverageLeftovers:
                 }
             },
         )
-        fields = _structured_missing_db_fields("(run: gside db setup --tier panel)")
+        fields = _structured_missing_db_fields("(run: gside db setup -d panel)")
         assert fields["estimated_size"] == "~1GB"
         assert fields["help_url"] == "https://example.com/panel"
 
@@ -1397,10 +1397,16 @@ class TestDbSetupTargetResolution:
         assert resolve(None, "gtdbtk") == "gtdbtk"
         assert resolve(None, "all") == "all"
         assert resolve(None, "ani:default") == "ani"
-        # Legacy spellings still normalize for scripts written before the rename.
-        assert resolve(None, "mini") == "marker"
+        # Legacy spellings retained for downstream adapters still normalize.
         assert resolve(None, "panel") == "ani"
         assert resolve(None, "mash_refseq") == "mash"
+
+    def test_removed_mini_alias_is_rejected(self):
+        import click
+
+        from gside.cli import _resolve_setup_target as resolve
+
+        assert isinstance(resolve(None, "mini"), click.UsageError)
 
     def test_legacy_tier_flag_and_default(self):
         from gside.cli import _resolve_setup_target as resolve

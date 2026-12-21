@@ -13,7 +13,7 @@ gside scan <files...> [选项]
 
 | 模式 | 需要 GTDB-Tk | FASTA | FASTQ | 说明 |
 |---|---|---|---|---|
-| `marker` | 否 | ✅ | ✅ | FASTQ：minimap2（`sr`/`map-ont`）比对，基因 breadth 取所有读段比对区间的并集——约 1× 基因组覆盖即可 |
+| `marker` | 否 | ✅ | ✅ | FASTQ：gseek 读段筛查（默认 minimap2，也可用 `GSIDE_READ_ALIGNER` 选 `bwa-mem2`/`bowtie2`），基因 breadth 取所有读段比对区间的并集——约 1× 基因组覆盖即可 |
 | `ani` | 否 | ✅ | ❌ | skani ANI |
 | `mash` | 否 | ✅ | ✅ | 读段先 `mash sketch -m 2 -r`；≥10× 可做种级判定，菌株级不可靠 |
 | `sourmash` | 否 | ✅ | ✅ | 对读段签名做 gather（1.6Mb 的 10× 数据约 4 分钟）；基于 containment ANI |
@@ -28,7 +28,7 @@ gmeta 工具（`gmeta run` / `gmeta net build`）。
 
 **双端 FASTQ 算一个样本。** 位置参数中带配对标记的文件（`_R1`/`_R2`、
 `_1`/`_2`、`.1`/`.2`、`-1`/`-2`，可带 `_001`，大小写不敏感，支持 `.gz`）会
-自动合并：两条 mate 一起送入 `marker`（一次 minimap2）、`mash` 与
+自动合并：两条 mate 一起送入 `marker`（一次 gseek 比对）、`mash` 与
 `sourmash`（各一次 sketch），输出中的 `contigs` 取第一条 mate。未配对的文件
 各自成样本，因此 `gside scan A_R1.fq A_R2.fq B_R1.fq B_R2.fq -m marker`
 视为一个样本；文件更多时同样按 mate 名分组。
@@ -72,7 +72,7 @@ gmeta 工具（`gmeta run` / `gmeta net build`）。
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `-D`，`--db-dir` | 选项 | 自动 | 数据库根目录 |
-| `-d`，`--db` | 选项 | — | 可重复的 `[LAYER:]NAME` 数据库选择：`data/db/D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/` 下的命名库、目录路径或 `default`。选中的库全部运行并合并结果；见[自定义数据库](custom-databases.md) |
+| `-d`，`--db` | 选项 | — | 可重复的 `[LAYER:]NAME` 数据库选择：数据库根目录下 `D1_marker|D2_ani|D3_mash|D4_sourmash|D5_gtdbtk/` 中的命名库、目录路径或 `default`。选中的库全部运行并合并结果；见[自定义数据库](custom-databases.md) |
 | `--marker-db` | 选项 | — | 自定义 marker 库目录（`markers.fasta` + `marker_rules.yaml`），即 `-d marker:PATH` 别名；见[自定义数据库](custom-databases.md) |
 | `-f`，`--format` | 选项 | `json` | `json` / `tsv` / `md` / `csv` |
 | `-o`，`--output PATH` | 选项 | stdout | 报告写入 PATH；所有格式（json/tsv/csv/md）均随样本完成流式写入 |
@@ -127,8 +127,8 @@ gside db status
 # ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
 # │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
 # ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
-# │ marker   │ default  │ ready    │ FASTA/FASTQ │ data/db/D1_marker/default│
-# │ gtdbtk   │ default  │ missing  │ FASTA       │ data/db/D5_gtdbtk/default│
+# │ marker   │ default  │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/default│
+# │ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default│
 # └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
 gside db status -f json    # {modes: {层: [{name, default, ready, path}]}}, layers: {...}
@@ -159,12 +159,12 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
   [数据库](../installation/databases.md)
 
 ```bash
-gside db setup --tier ani
-gside db setup --tier all
-gside db setup --tier sourmash
-gside db setup --tier sourmash --index-format rocksdb   # 下载后构建快速索引
-gside db setup --tier gtdbtk --source /data/gtdbtk/release232
-gside db setup --tier ani --source /path/to/existing/data/db
+gside db setup -d ani
+gside db setup -d all
+gside db setup -d sourmash
+gside db setup -d sourmash --index-format rocksdb   # 下载后构建快速索引
+gside db setup -d gtdbtk --source /data/gtdbtk/release232
+gside db setup -d ani --source /path/to/existing/data/db
 ```
 
 ### add
@@ -330,6 +330,8 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 | 变量 | 使用者 | 含义 |
 |---|---|---|
 | `GSIDE_DATA_DIR` | 全部 | 数据目录覆盖；数据库根目录为 `<value>/db` |
+| `GSIDE_MARKER_DB` | `scan -m marker` | 自定义 marker 数据库目录（同 `--marker-db`） |
+| `XDG_DATA_HOME` | 全部 | XDG 基目录；为绝对路径时数据库根目录为 `$XDG_DATA_HOME/gside/db` |
 | `GSIDE_DB_DIR` | 全部 | 数据库根目录覆盖（默认 `$XDG_DATA_HOME/gside/db`，否则 `~/.local/share/gside/db`） |
 | `GSIDE_PIXI_BIN` | 全部 | 额外 `bin/`（`blastn`/`minimap2`/`skani`/`mash`…） |
 | `GSIDE_READ_ALIGNER` | `scan`（reads 模式） | 标记基因筛选的读段比对器：`minimap2`（默认）、`bwa-mem2` 或 `bowtie2`；均通过 gseek 运行 |
@@ -346,6 +348,7 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 | `validate` | 0 | CheckM2 与 GTDB-Tk 都运行（质量结论不影响退出码） |
 | `validate` | 1 | `partial` 或 `error`（工具/数据库缺失） |
 | `db setup` | 0 / 1 | 仅当结果消息以 `ERROR` 开头时为 1 |
+| `db add` / `db check` | 0 / 1 | 校验或导入失败时为 1 |
 | `db status` / `db list` / `--version` | 0 | 信息性输出 |
 
 ## 从 0.1.4 升级

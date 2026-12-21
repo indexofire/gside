@@ -97,7 +97,7 @@ def _mash_rows(
     if not msh.exists():
         msh = base / "payload.bin"
     if not msh.exists():
-        raise RuntimeError(f"mash sketch DB not found in {base} (run: gside db setup --tier mash)")
+        raise RuntimeError(f"mash sketch DB not found in {base} (run: gside db setup -d mash)")
 
     files = [contigs] if isinstance(contigs, (str, Path)) else list(contigs)
     if is_fastq(files[0]):
