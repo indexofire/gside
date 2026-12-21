@@ -102,8 +102,9 @@ result = identify_multigene("contigs.fna", marker_db=db)
 Or from the CLI:
 
 ```bash
+gside db add -t marker -i my-markers -n my-markers
 gside db check my-markers
-gside scan contigs.fna -m marker --marker-db my-markers
+gside scan contigs.fna -m marker -d marker:my-markers
 ```
 
 A custom marker database uses the same algorithm as the `marker` layer; only

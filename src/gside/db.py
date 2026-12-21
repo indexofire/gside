@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -400,6 +401,84 @@ def db_index(
     if tier != "sourmash":
         raise ValueError("db index currently supports only: sourmash")
     return {"sourmash": _build_sourmash_rocksdb(_sourmash_default_dir(), force=force)}
+
+
+_DB_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _remove_db_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _swap_staged_database(staging: Path, target: Path, *, force: bool) -> None:
+    """Move *staging* into *target*, keeping a backup until the swap succeeds."""
+    backup: Path | None = None
+    if target.exists() or target.is_symlink():
+        if not force:
+            raise ValueError(f"database already exists: {target} (pass --force to replace it)")
+        backup = target.parent / f".{target.name}.old-{os.getpid()}"
+        _remove_db_path(backup)
+        target.rename(backup)
+    try:
+        staging.rename(target)
+    except BaseException:
+        if backup is not None and (backup.exists() or backup.is_symlink()):
+            backup.rename(target)
+        raise
+    if backup is not None:
+        _remove_db_path(backup)
+
+
+def db_add(layer: str, source: str | Path, name: str, *, force: bool = False) -> Path:
+    """Validate and import a custom database directory under its layer.
+
+    The source directory is validated with
+    :func:`gside.db_registry.validate_database` before anything is written;
+    marker/ani/mash/sourmash are copied into ``<root>/D<layer>/<name>/`` and
+    gtdbtk is registered as a symlink (its reference data is external).
+    """
+    layer = _canonical_tier(layer)
+    if layer not in _COMPONENTS:
+        raise ValueError(f"unknown layer {layer!r}; expected one of: {', '.join(_COMPONENTS)}")
+    if not _DB_NAME_RE.fullmatch(name) or ".." in name:
+        raise ValueError(
+            f"invalid database name {name!r}: use letters, digits, '.', '_' or '-'"
+            " (no path separators or '..')"
+        )
+    src = Path(source).expanduser().resolve()
+    if not src.is_dir():
+        raise ValueError(f"input must be a directory: {src}")
+
+    from .db_registry import validate_database
+
+    errors = validate_database(layer, src)
+    if errors:
+        details = "\n".join(f"  - {error}" for error in errors)
+        raise ValueError(f"invalid {layer} database {src}:\n{details}")
+
+    target = SPECIES_DB_DIR / _COMPONENTS[layer][1] / name
+    if target.parent == src or target.parent.is_relative_to(src):
+        raise ValueError(f"input directory must not contain the destination: {target}")
+    if (target.exists() or target.is_symlink()) and not force:
+        raise ValueError(f"database already exists: {target} (pass --force to replace it)")
+
+    ensure_db_root()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = target.parent / f".{name}.add-{os.getpid()}"
+    _remove_db_path(staging)
+    try:
+        if layer == "gtdbtk":
+            staging.symlink_to(src, target_is_directory=True)
+        else:
+            shutil.copytree(src, staging)
+        _swap_staged_database(staging, target, force=force)
+    except BaseException:
+        _remove_db_path(staging)
+        raise
+    return target
 
 
 def _setup_component(component: str, install: Callable[[Path], str], source: str = "") -> str:

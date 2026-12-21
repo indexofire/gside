@@ -61,6 +61,7 @@ __all__ = [
     "resolve_db",
     "resolve_selections",
     "tier_dir",
+    "validate_database",
 ]
 
 
@@ -173,6 +174,56 @@ def layout_valid(mode: str, path: Path) -> bool:
         return lineages and (rocksdb or signature_zip)
     groups = _layout_requirements(mode)
     return any(all((path / rel).exists() for rel in group) for group in groups)
+
+
+def validate_database(mode: str, path: str | Path) -> list[str]:
+    """Human-readable validation errors for a *mode* database directory.
+
+    Empty list means valid. Shared by ``gside db add`` and ``db check -t``;
+    marker databases use the full ``MarkerDatabase`` contract, while the
+    other layers check their required layout files/pointers.
+    """
+    mode = _FAMILY_ALIAS.get(mode, mode)
+    if mode not in LAYER_MODES:
+        return [f"unknown layer {mode!r}; expected one of: {', '.join(LAYER_MODES)}"]
+    root = Path(path).expanduser()
+    if not root.is_dir():
+        return [f"database path is not a directory: {root}"]
+    if mode == "marker":
+        missing = [
+            name for name in ("markers.fasta", "marker_rules.yaml") if not (root / name).is_file()
+        ]
+        if missing:
+            return [
+                f"marker database {root} must contain markers.fasta and"
+                f" marker_rules.yaml (missing: {', '.join(missing)})"
+            ]
+        from gside.marker_db import MarkerDatabase
+
+        try:
+            database = MarkerDatabase.from_path(root)
+        except ValueError as exc:
+            return [str(exc)]
+        return database.validate()
+    if mode == "gtdbtk":
+        if gtdbtk_data_dir(root) is not None:
+            return []
+        return [
+            f"{root} is not GTDB-Tk reference data: expected taxonomy/ plus"
+            " markers/ or pplacer/, or metadata.yaml with data_path"
+        ]
+    if mode == "sourmash":
+        errors: list[str] = []
+        if not (root / "lineages.csv").is_file():
+            errors.append(f"missing lineages.csv under {root}")
+        if not ((root / "gtdb-reps-k31.zip").is_file() or (root / "gtdb-k31.rocksdb").is_dir()):
+            errors.append(f"missing gtdb-reps-k31.zip or gtdb-k31.rocksdb/ under {root}")
+        return errors
+    groups = _layout_requirements(mode)
+    if any(all((root / rel).exists() for rel in group) for group in groups):
+        return []
+    expected = " or ".join("/".join(group) for group in groups)
+    return [f"missing {mode} database files under {root}: expected {expected}"]
 
 
 def parse_db_value(value: str) -> tuple[str | None, str]:

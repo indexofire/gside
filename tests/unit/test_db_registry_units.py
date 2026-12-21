@@ -315,3 +315,75 @@ def test_sourmash_layout_rejects_rocksdb_file(tmp_path):
     (tmp_path / "gtdb-k31.rocksdb").write_bytes(b"not-a-directory")
     (tmp_path / "lineages.csv").write_text("a,b\n")
     assert layout_valid("sourmash", tmp_path) is False
+
+
+class TestValidateDatabase:
+    def test_marker_valid(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        _marker_db(tmp_path)
+        assert validate_database("marker", tmp_path / "D1_marker" / "food") == []
+
+    def test_marker_missing_files_lists_them(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        errors = validate_database("marker", tmp_path)
+        assert len(errors) == 1
+        assert "markers.fasta" in errors[0] and "marker_rules.yaml" in errors[0]
+
+    def test_marker_bad_header_is_reported(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        (tmp_path / "markers.fasta").write_text(">bad\nACGT\n")
+        (tmp_path / "marker_rules.yaml").write_text("rules: []\n")
+        errors = validate_database("marker", tmp_path)
+        assert any("must be" in e for e in errors)
+
+    def test_mash_missing_file_is_reported(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        errors = validate_database("mash", tmp_path)
+        assert errors and "mash.msh" in errors[0]
+
+    def test_sourmash_lists_both_missing_artifacts(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        errors = validate_database("sourmash", tmp_path)
+        assert any("lineages.csv" in e for e in errors)
+        assert any("gtdb-reps-k31.zip" in e for e in errors)
+
+    def test_gtdbtk_rejects_non_reference_data(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        errors = validate_database("gtdbtk", tmp_path)
+        assert errors and "taxonomy" in errors[0]
+
+    def test_unknown_layer_is_rejected(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        errors = validate_database("kraken2", tmp_path)
+        assert errors and "unknown layer" in errors[0]
+
+    def test_non_directory_path_is_reported(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        target = tmp_path / "file"
+        target.write_text("x")
+        errors = validate_database("mash", target)
+        assert errors and "not a directory" in errors[0]
+
+    def test_marker_from_path_error_is_returned(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        _marker_db(tmp_path)
+        path = tmp_path / "D1_marker" / "food"
+        (path / "metadata.yaml").write_text("schema: wrong/1\n")
+        errors = validate_database("marker", path)
+        assert errors and "unsupported marker database schema" in errors[0]
+
+    def test_gtdbtk_valid_data_has_no_errors(self, tmp_path):
+        from gside.db_registry import validate_database
+
+        (tmp_path / "taxonomy").mkdir()
+        (tmp_path / "markers").mkdir()
+        assert validate_database("gtdbtk", tmp_path) == []

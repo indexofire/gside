@@ -88,8 +88,9 @@ result = identify_multigene("contigs.fna", marker_db=db)
 或使用 CLI：
 
 ```bash
+gside db add -t marker -i my-markers -n my-markers
 gside db check my-markers
-gside scan contigs.fna -m marker --marker-db my-markers
+gside scan contigs.fna -m marker -d marker:my-markers
 ```
 
 自定义 marker 数据库与 `marker` 层使用同一算法，只替换 `markers.fasta`、

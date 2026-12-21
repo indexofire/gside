@@ -58,6 +58,31 @@ one subdirectory per database, `default` plus any named ones. The
 directory. The `-d LAYER:` prefix takes the canonical layer name (`ani:lab`);
 legacy `panel:`/`mash_refseq:` spellings still normalize to `ani:`/`mash:`.
 
+### Adding a custom database (`db add`)
+
+Prepare a directory with the layer's files, then import it under a name:
+
+```bash
+gside db add -t marker -i ~/data/my-marker -n new
+gside scan sample.fna -m marker -d marker:new
+```
+
+`-i/--input` is a directory, `-n/--name` becomes the `LAYER:NAME` selector,
+and `-t/--type` is one of the five layers. Expected input contents:
+
+- `marker`: `markers.fasta` + `marker_rules.yaml` (+ optional `metadata.yaml`)
+- `ani`: `panel.sketch/` (with `sketches.db`) or `panel.sketch`
+- `mash`: `mash.msh` (or `payload.bin`)
+- `sourmash`: `gtdb-reps-k31.zip` or `gtdb-k31.rocksdb/`, plus `lineages.csv`
+- `gtdbtk`: a GTDB-Tk data directory (`taxonomy/` plus `markers/` or
+  `pplacer/`) or a `metadata.yaml` pointer; registered as a symlink, not copied
+
+The input is validated with the same checks as `db check` before anything is
+written; malformed files or missing files fail with the full error list and
+nothing is installed. Data is copied to `<root>/D<layer>/<name>/` (gtdbtk is a
+symlink). `--force` replaces an existing database of the same name, and
+`-f json` prints `{layer, name, path, status}`.
+
 **Multiple bundled databases per layer** ship exactly like user databases,
 as sibling subdirectories of `default/` — `D1_marker/cpin` is the shipped
 example (git-tracked, validated by the same layout rules). Add yours next to
@@ -172,20 +197,17 @@ version is the first 8 hex characters of a SHA-256 over FASTA + rules.
 ## Validation
 
 ```bash
-gside db check my-markers
+gside db check my-markers                 # marker layout (default)
 gside db check my-markers -f json
+gside db check -t mash ~/.local/share/gside/db/D3_mash/refs
 ```
 
-`db check` checks:
-
-- required files;
-- FASTA header shape and duplicate IDs;
-- YAML syntax;
-- `rules` shape;
-- unknown gene references;
-- empty FASTA/rules.
-
-Exit code is `0` for a valid DB and `1` when errors are reported.
+`db check` uses the same validation as `db add`: marker checks required files,
+FASTA header shape and duplicate IDs, YAML syntax, `rules` shape, unknown gene
+references, and empty FASTA/rules. With `-t/--type` the other layer layouts
+(`ani`/`mash`/`sourmash`/`gtdbtk`) report their missing required files or
+invalid pointers. Exit code is `0` for a valid DB and `1` when errors are
+reported.
 
 ## Marker FASTA
 
@@ -213,8 +235,8 @@ gside scan sample.fna -m marker -d food -d lab2026
 such as `-m marker+sourmash`; the other methods keep using their layers. The
 same holds for `--db marker:food`.
 
-`--auto-setup` never installs custom databases. The custom DB is user-managed;
-`db check` is the supported check.
+`--auto-setup` never installs custom databases. Import them with `db add`
+(validated by `db check`); the custom database stays user-managed.
 
 ## Python usage
 
@@ -250,8 +272,10 @@ with `+` when several databases ran), so downstream JSON remains traceable.
   data).
 - `db setup -d marker|ani|mash|sourmash|gtdbtk` installs a layer's default
   database; `-t/--tier` remains as the legacy spelling.
-- Custom databases do not participate in `db setup` / `db status`; `db list`
-  shows named databases, `db check` checks marker layouts.
+- `db setup` installs official layer defaults and the bundled marker seed;
+  custom databases are imported with `db add` (or copied manually). `db list`
+  / `db status` enumerate named databases, and `db check -t <layer>` validates
+  every layer's layout (marker by default).
 - Custom databases are aligned from their `markers.fasta` directly.
 - Sourmash databases accept `gtdb-reps-k31.zip` or `gtdb-k31.rocksdb/` (plus
   `lineages.csv`); `scan` prefers rocksdb and never converts automatically.

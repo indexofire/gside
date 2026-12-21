@@ -57,6 +57,30 @@ data/db/
 `-d LAYER:` 前缀接受规范层名（`ani:lab`）；旧的 `panel:`/`mash_refseq:`
 写法仍会归一化为 `ani:`/`mash:`。
 
+### 添加自定义数据库（`db add`）
+
+先准备包含该层文件的目录，再用名字导入：
+
+```bash
+gside db add -t marker -i ~/data/my-marker -n new
+gside scan sample.fna -m marker -d marker:new
+```
+
+`-i/--input` 指向目录，`-n/--name` 成为 `LAYER:NAME` 选择名，`-t/--type`
+是五个层之一。输入目录应包含：
+
+- `marker`：`markers.fasta` + `marker_rules.yaml`（可选 `metadata.yaml`）
+- `ani`：`panel.sketch/`（含 `sketches.db`）或 `panel.sketch`
+- `mash`：`mash.msh`（或 `payload.bin`）
+- `sourmash`：`gtdb-reps-k31.zip` 或 `gtdb-k31.rocksdb/`，另需 `lineages.csv`
+- `gtdbtk`：GTDB-Tk 数据目录（`taxonomy/` 加 `markers/` 或 `pplacer/`）或
+  `metadata.yaml` 指针；注册为软链接，不复制外部数据
+
+导入前会用与 `db check` 相同的校验检查输入；格式错误或缺少文件时会列出
+全部错误且不写入任何内容。数据复制到 `<root>/D<layer>/<name>/`（gtdbtk 为
+软链接）。`--force` 覆盖同名已有库，`-f json` 输出
+`{layer, name, path, status}`。
+
 **一个层多个 bundled 数据库的存放约定。** 其余 bundled 库与用户库
 同格式，作为 `default/` 的兄弟子目录发行——`D1_marker/cpin` 即随包示例
 （git 跟踪，同一套布局校验）。你的库放在旁边（`D1_marker/my-panel/`），
@@ -163,20 +187,15 @@ version: 2026.1
 ## 校验
 
 ```bash
-gside db check my-markers
+gside db check my-markers                 # 默认校验 marker 布局
 gside db check my-markers -f json
+gside db check -t mash ~/.local/share/gside/db/D3_mash/refs
 ```
 
-`db check` 检查：
-
-- 必需文件；
-- FASTA header 形状与重复 ID；
-- YAML 语法；
-- `rules` 结构；
-- 未知 gene 引用；
-- FASTA/rules 为空。
-
-有效库退出码 `0`，有错误退出 `1`。
+`db check` 与 `db add` 使用同一套校验：marker 检查必需文件、FASTA header
+形状与重复 ID、YAML 语法、`rules` 结构、未知 gene 引用、FASTA/rules 为空；
+带 `-t/--type` 时检查其他层的布局（`ani`/`mash`/`sourmash`/`gtdbtk`），并报告
+缺失文件或无效指针。有效库退出码 `0`，有错误退出 `1`。
 
 ## Marker FASTA
 
@@ -202,8 +221,8 @@ gside scan sample.fna -m marker -d food -d lab2026
 在 `-m marker+sourmash` 这类组合模式中，`--marker-db` 只影响 marker 方法，其他
 方法仍使用各自层。`--db marker:food` 同理。
 
-`--auto-setup` 不会安装自定义数据库；自定义库由用户管理，支持用 `db check`
-检查。
+`--auto-setup` 不会安装自定义数据库；用 `db add` 导入（与 `db check` 使用同一
+校验），自定义库由用户管理。
 
 ## Python 用法
 
@@ -235,8 +254,9 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
 
 - 五个层都支持命名数据库：`marker`、`ani`、`mash`、`sourmash`、
   `gtdbtk`（D5 条目指向外部 GTDB-Tk 数据）。
-- 自定义库不参与 `db setup` / `db status`；`db list` 会列出命名库，
-  `db check` 校验 marker 布局。
+- `db setup` 只安装官方默认库和随包 marker 种子；自定义库用 `db add` 导入
+  （或手动复制）。`db list` / `db status` 枚举命名库，`db check -t <层>` 校验
+  各层布局（默认 marker）。
 - 自定义库直接使用其 `markers.fasta` 进行比对。
 - sourmash 库接受 `gtdb-reps-k31.zip` 或 `gtdb-k31.rocksdb/`（另需
   `lineages.csv`）；`scan` 优先 rocksdb，且不会自动转换。

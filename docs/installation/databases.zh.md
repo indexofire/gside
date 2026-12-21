@@ -103,6 +103,11 @@ Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码�
 `-t/--tier` 是旧写法；推荐使用 `-d/--db [LAYER:]default`。两者使用同一套层
 词汇。
 
+自定义数据库（marker FASTA + 规则、panel sketch、mash sketch、sourmash
+zip/lineages 或 GTDB-Tk 数据目录）可先准备目录，再用
+`gside db add -t <层> -i <目录> -n <名字>` 导入；导入前校验，成功后可用
+`-d <层>:<名字>` 选择。见[自定义数据库](../usage/custom-databases.zh.md)。
+
 ### GTDB-Tk（D5）
 
 GTDB-Tk 参考数据约 98GB，由官方 GTDB-Tk 工具安装，gside 不负责下载。

@@ -588,7 +588,7 @@ def species_alias(
 )
 @click.pass_context
 def db_group(ctx: click.Context) -> None:
-    """Manage reference databases (status/setup/list/check)."""
+    """Manage reference databases (status/setup/list/index/check/add)."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
         ctx.exit(0)
@@ -794,10 +794,68 @@ def db_list_cmd(output_format: str) -> None:
     print(format_databases(output_format))
 
 
+@db_group.command("add", context_settings=HELP_SETTINGS)
+@click.option(
+    "-t",
+    "--type",
+    "layer",
+    required=True,
+    type=click.Choice(_ISOLATE_MODES),
+    help="Layer the database belongs to.",
+)
+@click.option(
+    "-i",
+    "--input",
+    "source",
+    required=True,
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Directory containing all database files for the layer.",
+)
+@click.option(
+    "-n",
+    "--name",
+    required=True,
+    help="Database name (select it later as LAYER:NAME via -d).",
+)
+@click.option("--force", is_flag=True, help="Replace an existing database of the same name.")
+@click.option(
+    "-f",
+    "--format",
+    "output_format",
+    type=click.Choice(["text", "json"]),
+    default="text",
+    show_default=True,
+    help="Output format.",
+)
+def db_add_cmd(layer: str, source: Path, name: str, force: bool, output_format: str) -> None:
+    """Validate and import a custom database directory into the database root."""
+    from .db import db_add
+
+    try:
+        target = db_add(layer, source, name, force=force)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if output_format == "json":
+        payload = {"layer": layer, "name": name, "path": str(target), "status": "added"}
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        print(f"Added {layer} database {name!r}: {target}")
+        print(f"  select with: -m {layer} -d {layer}:{name}")
+
+
 @db_group.command("check", context_settings=HELP_SETTINGS)
 @click.argument(
     "path",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
+)
+@click.option(
+    "-t",
+    "--type",
+    "layer",
+    type=click.Choice(_ISOLATE_MODES),
+    default="marker",
+    show_default=True,
+    help="Layer whose database layout to validate.",
 )
 @click.option(
     "-f",
@@ -808,8 +866,31 @@ def db_list_cmd(output_format: str) -> None:
     show_default=True,
     help="Output format.",
 )
-def db_check_cmd(path: Path, output_format: str) -> None:
-    """Check a custom marker database."""
+def db_check_cmd(path: Path, layer: str, output_format: str) -> None:
+    """Check a custom database directory (marker by default)."""
+    if layer != "marker":
+        from .db_registry import validate_database
+
+        errors = validate_database(layer, path)
+        if output_format == "json":
+            payload = {
+                "schema": "gside.db-check/1",
+                "layer": layer,
+                "path": str(path),
+                "errors": errors,
+            }
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"Database: {path}")
+            print(f"  layer:   {layer}")
+            if errors:
+                print("  errors:")
+                for error in errors:
+                    print(f"    - {error}")
+            else:
+                print("  status:  valid")
+        sys.exit(1 if errors else 0)
+
     from gside.marker_db import MarkerDatabase
 
     try:

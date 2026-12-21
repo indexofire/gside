@@ -124,11 +124,14 @@ help (the same as `gside db -h`) and exits 0.
 | `status` | Readiness of every database `-d` can select, per layer |
 | `list` | The same layer → database view, plus installable layer metadata in JSON |
 | `setup` | Install or update one layer (the default databases) |
-| `check` | Check a custom marker database |
+| `add` | Validate and import a custom database directory |
+| `check` | Check a database layout (marker by default; `-t` selects a layer) |
+| `index` | Build an auxiliary index (sourmash rocksdb) |
 
 `status` and `list` accept `-f/--format table|tsv|csv|json` (default `table`);
-`setup` accepts `-f/--format text|json` (default `text`). Human output uses
-bordered Rich tables; use `json`/`tsv`/`csv` for scripts.
+`setup`/`add` accept `-f/--format text|json` (default `text`); `check` accepts
+`-f/--format table|json` (default `table`). Human output uses bordered Rich
+tables; use `json`/`tsv`/`csv` for scripts.
 
 ### status
 
@@ -175,6 +178,42 @@ gside db setup --tier sourmash
 gside db setup --tier sourmash --index-format rocksdb   # download + build the fast index
 gside db setup --tier gtdbtk --source /data/gtdbtk/release232
 gside db setup --tier ani --source /path/to/existing/data/db
+```
+
+### add
+
+Import a custom database directory under a named layer slot:
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `-t`, `--type` | **required** | `marker|ani|mash|sourmash|gtdbtk` |
+| `-i`, `--input` | **required** | Directory containing all files for the layer |
+| `-n`, `--name` | **required** | Name used later as `LAYER:NAME` with `-d` |
+| `--force` | off | Replace an existing database of that name |
+| `-f`, `--format` | `text` | `text` / `json` |
+
+The input is validated with the same rules as `db check`; errors abort without
+writing anything. Files are copied to `<root>/D<layer>/<name>/` (gtdbtk is
+registered as a symlink).
+
+```bash
+gside db add -t marker -i ~/data/my-marker -n new
+gside scan sample.fna -m marker -d marker:new
+```
+
+### check
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `path` | — | Database directory to validate |
+| `-t`, `--type` | `marker` | Layer layout: `marker|ani|mash|sourmash|gtdbtk` |
+| `-f`, `--format` | `table` | `table` / `json` |
+
+Exit code `0` for a valid database, `1` when validation errors are reported.
+
+```bash
+gside db check ~/data/my-marker
+gside db check -t mash ~/data/my-mash
 ```
 
 ### index

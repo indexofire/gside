@@ -111,10 +111,13 @@ gside scan ont_reads.fastq -m marker
 | `status` | `-d` 可选的每个数据库的就绪状态（按层） |
 | `list` | 同一"层→数据库"视图；JSON 附可安装层元数据 |
 | `setup` | 安装/更新单个层（默认数据库） |
-| `check` | 检查自定义 marker 数据库 |
+| `add` | 校验并导入自定义数据库目录 |
+| `check` | 检查数据库布局（默认 marker，`-t` 指定层） |
+| `index` | 构建辅助索引（sourmash rocksdb） |
 
 `status` 与 `list` 接受 `-f/--format table|tsv|csv|json`（默认 `table`）；
-`setup` 接受 `-f/--format text|json`（默认 `text`）。人类可读输出使用带边框的
+`setup`/`add` 接受 `-f/--format text|json`（默认 `text`）；`check` 接受
+`-f/--format table|json`（默认 `table`）。人类可读输出使用带边框的
 Rich 表格；脚本使用 `json`/`tsv`/`csv`。
 
 ### status
@@ -162,6 +165,41 @@ gside db setup --tier sourmash
 gside db setup --tier sourmash --index-format rocksdb   # 下载后构建快速索引
 gside db setup --tier gtdbtk --source /data/gtdbtk/release232
 gside db setup --tier ani --source /path/to/existing/data/db
+```
+
+### add
+
+把自定义数据库目录导入到命名层槽位：
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `-t`，`--type` | **必填** | `marker|ani|mash|sourmash|gtdbtk` |
+| `-i`，`--input` | **必填** | 包含该层全部数据文件的目录 |
+| `-n`，`--name` | **必填** | 之后用 `-d LAYER:NAME` 选择的名字 |
+| `--force` | 关 | 覆盖同名已有数据库 |
+| `-f`，`--format` | `text` | `text` / `json` |
+
+输入使用与 `db check` 相同的规则校验；有错误会中止且不写入任何文件。
+数据复制到 `<root>/D<layer>/<name>/`（gtdbtk 注册为软链接）。
+
+```bash
+gside db add -t marker -i ~/data/my-marker -n new
+gside scan sample.fna -m marker -d marker:new
+```
+
+### check
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `path` | — | 要校验的数据库目录 |
+| `-t`，`--type` | `marker` | 层布局：`marker|ani|mash|sourmash|gtdbtk` |
+| `-f`，`--format` | `table` | `table` / `json` |
+
+数据库有效退出码 `0`，有校验错误退出 `1`。
+
+```bash
+gside db check ~/data/my-marker
+gside db check -t mash ~/data/my-mash
 ```
 
 ### index

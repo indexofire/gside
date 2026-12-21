@@ -1151,3 +1151,141 @@ def test_run_db_command_index_error_exits_one(monkeypatch):
         lambda tier, index_format, *, force=False: {"sourmash": "ERROR: boom"},
     )
     assert db.run_db_command(["index"]) == 1
+
+
+def _marker_input(tmp_path: Path, name: str = "src") -> Path:
+    src = tmp_path / name
+    src.mkdir(parents=True)
+    (src / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nACGTACGT\n")
+    (src / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
+    return src
+
+
+class TestDbAdd:
+    def test_add_marker_copies_into_named_layer_dir(self, root, tmp_path):
+        src = _marker_input(tmp_path)
+        target = db.db_add("marker", src, "new")
+        assert target == root / "D1_marker" / "new"
+        assert (target / "markers.fasta").is_file()
+        assert (target / "marker_rules.yaml").is_file()
+        from gside.db_registry import resolve_db
+
+        assert resolve_db("marker", "new", root=root).path == target
+
+    def test_add_marker_reports_all_validation_errors(self, root, tmp_path):
+        src = tmp_path / "bad"
+        src.mkdir()
+        with pytest.raises(ValueError) as excinfo:
+            db.db_add("marker", src, "new")
+        message = str(excinfo.value)
+        assert "markers.fasta" in message and "marker_rules.yaml" in message
+        assert not (root / "D1_marker" / "new").exists()
+
+    def test_add_rejects_existing_without_force(self, root, tmp_path):
+        src = _marker_input(tmp_path)
+        db.db_add("marker", src, "new")
+        with pytest.raises(ValueError, match="already exists"):
+            db.db_add("marker", src, "new")
+
+    def test_add_force_replaces_existing(self, root, tmp_path):
+        first = _marker_input(tmp_path, "first")
+        second = _marker_input(tmp_path, "second")
+        (second / "marker_rules.yaml").write_text("rules:\n- species: Y\n  genes: [g1]\n")
+        db.db_add("marker", first, "new")
+        target = db.db_add("marker", second, "new", force=True)
+        assert "Y" in (target / "marker_rules.yaml").read_text()
+
+    @pytest.mark.parametrize("bad_name", ["", " ", "../x", "a/b", ".hidden", "a..b"])
+    def test_add_rejects_invalid_names(self, root, tmp_path, bad_name):
+        src = _marker_input(tmp_path)
+        with pytest.raises(ValueError, match="invalid database name"):
+            db.db_add("marker", src, bad_name)
+
+    def test_add_rejects_unknown_layer(self, root, tmp_path):
+        src = _marker_input(tmp_path)
+        with pytest.raises(ValueError, match="unknown layer"):
+            db.db_add("kraken2", src, "new")
+
+    def test_add_requires_directory_input(self, root, tmp_path):
+        src = tmp_path / "file.fna"
+        src.write_text(">x\nACGT\n")
+        with pytest.raises(ValueError, match="input must be a directory"):
+            db.db_add("marker", src, "new")
+
+    def test_add_mash_copies_file_layout(self, root, tmp_path):
+        src = tmp_path / "msh-src"
+        src.mkdir()
+        (src / "mash.msh").write_bytes(b"msh")
+        target = db.db_add("mash", src, "refs")
+        assert target == root / "D3_mash" / "refs"
+        assert (target / "mash.msh").read_bytes() == b"msh"
+
+    def test_add_gtdbtk_registers_symlink(self, root, tmp_path):
+        src = tmp_path / "gtdb"
+        (src / "taxonomy").mkdir(parents=True)
+        (src / "markers").mkdir()
+        target = db.db_add("gtdbtk", src, "r232")
+        assert target.is_symlink()
+        assert target.resolve() == src.resolve()
+
+    def test_add_gtdbtk_force_replaces_symlink(self, root, tmp_path):
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        for src in (first, second):
+            (src / "taxonomy").mkdir(parents=True)
+            (src / "markers").mkdir()
+        db.db_add("gtdbtk", first, "r232")
+        target = db.db_add("gtdbtk", second, "r232", force=True)
+        assert target.resolve() == second.resolve()
+        assert not any(p.name.startswith(".r232.old-") for p in target.parent.iterdir())
+
+    def test_add_rejects_input_containing_destination(self, root):
+        root.mkdir(parents=True)
+        (root / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nACGT\n")
+        (root / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
+        with pytest.raises(ValueError, match="must not contain the destination"):
+            db.db_add("marker", root, "new")
+
+    def test_add_cleans_staging_when_copy_fails(self, root, tmp_path, monkeypatch):
+        src = _marker_input(tmp_path)
+
+        def boom(*args, **kwargs):
+            raise OSError("copy failed")
+
+        monkeypatch.setattr(db.shutil, "copytree", boom)
+        with pytest.raises(OSError, match="copy failed"):
+            db.db_add("marker", src, "new")
+        tier = root / "D1_marker"
+        assert not tier.exists() or list(tier.iterdir()) == []
+
+    def test_swap_staged_requires_force_and_rolls_back(self, root, tmp_path, monkeypatch):
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        (staging / "new").write_text("new")
+        target = tmp_path / "target"
+        target.mkdir()
+        (target / "old").write_text("old")
+        with pytest.raises(ValueError, match="already exists"):
+            db._swap_staged_database(staging, target, force=False)
+        assert (target / "old").is_file()
+
+        real_rename = Path.rename
+        calls = 0
+
+        def flaky_rename(self, dst):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("rename failed")
+            return real_rename(self, dst)
+
+        monkeypatch.setattr(Path, "rename", flaky_rename)
+        with pytest.raises(OSError, match="rename failed"):
+            db._swap_staged_database(staging, target, force=True)
+        assert (target / "old").is_file()
+
+    def test_remove_db_path_handles_file(self, tmp_path):
+        target = tmp_path / "file"
+        target.write_text("x")
+        db._remove_db_path(target)
+        assert not target.exists()

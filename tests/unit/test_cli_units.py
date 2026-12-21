@@ -1754,3 +1754,93 @@ class TestAutoSetupNcbiRetry:
             coordinator=type("C", (), {"provision": lambda self, *a, **k: True})(),
         )
         assert seen == {"ncbi_metadata": "meta.gz"}
+
+
+class TestDbAddCommand:
+    def _input(self, tmp_path):
+        src = tmp_path / "my-marker"
+        src.mkdir()
+        (src / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nACGTACGT\n")
+        (src / "marker_rules.yaml").write_text("rules:\n- species: X\n  genes: [g1]\n")
+        return src
+
+    def test_add_marker_installs_and_is_listed(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        root = tmp_path / "root"
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        monkeypatch.setattr(dbmod, "BUNDLED_DB_ROOT", tmp_path / "no-bundle")
+        src = self._input(tmp_path)
+        result = CliRunner().invoke(
+            main, ["db", "add", "-t", "marker", "-i", str(src), "-n", "new"]
+        )
+        assert result.exit_code == 0, result.output
+        assert (root / "D1_marker" / "new" / "marker_rules.yaml").is_file()
+        listed = CliRunner().invoke(main, ["db", "list", "-f", "json"])
+        names = [d["name"] for d in json.loads(listed.output)["modes"]["marker"]]
+        assert "new" in names
+
+    def test_add_json_output(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        root = tmp_path / "root"
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        src = self._input(tmp_path)
+        result = CliRunner().invoke(
+            main,
+            ["db", "add", "-t", "marker", "-i", str(src), "-n", "new", "-f", "json"],
+        )
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.output)
+        assert payload["layer"] == "marker"
+        assert payload["name"] == "new"
+        assert payload["path"] == str(root / "D1_marker" / "new")
+
+    def test_add_invalid_layout_reports_missing_files(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        root = tmp_path / "root"
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        bad = tmp_path / "bad-src"
+        bad.mkdir()
+        result = CliRunner().invoke(
+            main, ["db", "add", "-t", "marker", "-i", str(bad), "-n", "new"]
+        )
+        assert result.exit_code == 1
+        assert "markers.fasta" in result.output and "marker_rules.yaml" in result.output
+        assert not (root / "D1_marker" / "new").exists()
+
+    def test_add_existing_needs_force(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        root = tmp_path / "root"
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", root)
+        src = self._input(tmp_path)
+        args = ["db", "add", "-t", "marker", "-i", str(src), "-n", "new"]
+        assert CliRunner().invoke(main, args).exit_code == 0
+        assert CliRunner().invoke(main, args).exit_code == 1
+        assert CliRunner().invoke(main, [*args, "--force"]).exit_code == 0
+
+    def test_db_check_accepts_layer_option(self, tmp_path):
+        mash = tmp_path / "mash-dir"
+        mash.mkdir()
+        (mash / "mash.msh").write_bytes(b"msh")
+        ok = CliRunner().invoke(main, ["db", "check", "-t", "mash", str(mash)])
+        assert ok.exit_code == 0, ok.output
+        assert "valid" in ok.output
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        bad = CliRunner().invoke(main, ["db", "check", "-t", "mash", str(empty)])
+        assert bad.exit_code == 1
+        assert "mash.msh" in bad.output
+
+    def test_db_check_nonmarker_json(self, tmp_path):
+        mash = tmp_path / "mash-dir"
+        mash.mkdir()
+        (mash / "mash.msh").write_bytes(b"msh")
+        result = CliRunner().invoke(main, ["db", "check", "-t", "mash", str(mash), "-f", "json"])
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.output)
+        assert payload["schema"] == "gside.db-check/1"
+        assert payload["layer"] == "mash"
+        assert payload["errors"] == []

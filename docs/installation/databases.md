@@ -112,6 +112,12 @@ scans skip the 12GB tree hash.
 `-t/--tier` is the legacy spelling; `-d/--db [LAYER:]default` is the
 preferred form. Both use the same layer vocabulary.
 
+For your own databases (marker FASTA + rules, a panel sketch, mash sketch,
+sourmash zip/lineages, or a GTDB-Tk data directory), prepare a directory and
+import it under a name with `gside db add -t <layer> -i <dir> -n <name>`; it is
+validated before copying and then selectable as `-d <layer>:<name>`. See
+[Custom databases](../usage/custom-databases.md#adding-a-custom-database-db-add).
+
 ### GTDB-Tk (D5)
 
 GTDB-Tk reference data is ~98GB and is installed with the official GTDB-Tk
