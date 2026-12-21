@@ -17,6 +17,9 @@
 
 ### Changed
 
+- `pixi.toml` now installs `gseek` from bioconda (same `>=0.10.8`
+  floor); `pyproject.toml` keeps the PyPI dependency so `pip install gside`
+  still works outside pixi.
 - Default database root follows gmlst/gspec XDG resolution:
   `GSIDE_DB_DIR` > `GSIDE_DATA_DIR/db` > `$XDG_DATA_HOME/gside/db` >
   `~/.local/share/gside/db`; source checkouts no longer shadow it. Marker

@@ -20,10 +20,11 @@ skani = "0.4.*"
 mash = ">=2.3"
 sourmash = ">=4.9"
 minimap2 = ">=2.31,<3"
+# bioconda package; pyproject keeps the PyPI dependency for pip users.
+gseek = ">=0.10.8"
 
 [pypi-dependencies]
 gside = { path = ".", editable = true }
-gseek = ">=0.10.8"
 
 [feature.dev.dependencies]
 pyright = ">=1.1"

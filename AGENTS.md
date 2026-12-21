@@ -7,7 +7,7 @@ Agent guidance for this repository. Read this before writing or editing any code
 ## Project Overview
 
 - **Language**: Python 3.12 (standalone species-identification CLI, no frontend)
-- **Package manager**: [pixi](https://pixi.sh) — conda tools (blast/minimap2/skani/mash/sourmash) + PyPI editable install via `pixi.toml`
+- **Package manager**: [pixi](https://pixi.sh) — conda tools (blast/minimap2/skani/mash/sourmash/gseek) + PyPI editable install via `pixi.toml`; `pyproject.toml` keeps `gseek` as a PyPI dependency for pip users while pixi installs the bioconda package
 - **Linter + Formatter**: [ruff](https://docs.astral.sh/ruff/) (config in `pyproject.toml`; `pixi run -e dev check`, or the pip-installed dev extras)
 - **Testing**: pytest — `tests/unit/` hermetic (no binaries), `tests/integration/` needs real binaries/databases (skipif-guarded)
 - **Docs**: MkDocs Material + static-i18n, English default + Chinese secondary (`docs/*.md` + `*.zh.md` pairs)

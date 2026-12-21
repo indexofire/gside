@@ -11,7 +11,7 @@ gside 再把返回的 typed records 转换成自己的结果契约。
 
 ## 依赖
 
-- `gseek >= 0.10.8`（随包安装）；
+- `gseek >= 0.10.8`（pip 安装从 PyPI 获取；pixi 环境使用 bioconda 包）；
 - 所需模式对应的外部工具；
 - 数据库（`gside db setup`）；reads 模式还需要 `minimap2`/`bwa-mem2`/`bowtie2`。
 

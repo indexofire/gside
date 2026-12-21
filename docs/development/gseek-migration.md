@@ -13,7 +13,7 @@ CheckM2) keep their existing CLI integration.
 
 ## Requirements
 
-- `gseek >= 0.10.8` (installed with the package);
+- `gseek >= 0.10.8` (PyPI dependency for pip installs; pixi uses the bioconda package);
 - the external tools for the modes you run;
 - databases (`gside db setup`) and, for reads, `minimap2`/`bwa-mem2`/`bowtie2`.
 
