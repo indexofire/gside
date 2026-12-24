@@ -66,7 +66,7 @@ sequence when a verified reference genome is available.
 | Vibrio_vulnificus | rpoB / gyrB |
 | Enterococcus_faecium | rpoB / gyrB |
 | Cronobacter_sakazakii | gyrB (rpoB is the rule gene) |
-| Mycoplasma_pneumoniae | rpoB / gyrB / tufA |
+| Mycoplasmoides_pneumoniae | rpoB / gyrB / tufA |
 | Helicobacter_pylori | rpoB / gyrB |
 | Streptococcus_suis | rpoB / gyrB (gdh is the rule gene) |
 | Burkholderia_pseudomallei | rpoB / gyrB |

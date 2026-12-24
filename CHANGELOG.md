@@ -25,11 +25,40 @@
   `~/.local/share/gside/db`; source checkouts no longer shadow it. Marker
   seeding falls back to the repo `data/db` seed when package data is absent.
 - Renamed `gside db validate` to `gside db check`.
-- Error hints and docs prefer `db setup -d <layer>` over the legacy
-  `-t/--tier` spelling. Removed the obsolete `mini` setup alias; `species`
-  and `panel`/`mash_refseq` remain for downstream bacmap compatibility.
-- Documented species-name normalization and the absence of a built-in
-  NCBI↔GTDB synonym table (optional GTDB-Tk majority-vote translation remains).
+- Error hints and docs prefer `db setup -d <layer>` over the removed legacy
+  `-t/--tier` spelling. Removed the obsolete `mini` setup alias.
+- Documented species-name normalization and per-tier provenance (expanded
+  below with the built-in GTDB→NCBI crosswalk; GTDB-Tk majority-vote full
+  lineage translation remains optional).
+- Marker `default` species labels now use current NCBI taxon names:
+  `Mycoplasma_pneumoniae` → `Mycoplasmoides_pneumoniae` (taxid 2104) and
+  `Haemophilus_parainfluenzae` → `Parahaemophilus_parainfluenzae` (taxid 729).
+  All 48 default rule labels were audited against NCBI Datasets taxonomy on
+  2026-12-23; `cpin` intentionally keeps its identification-network/reporting
+  labels (`Brucella`, `Rickettsiaceae`, `Aeromonas_*`, fungi, etc.).
+- Confirmed source-naming provenance of the other layers: the bundled ANI
+  panel's 78 canonical labels all match current NCBI scientific names; the
+  RefSeq mash sketch is an NCBI/RefSeq snapshot (may retain historical IDs
+  such as `Haemophilus_parainfluenzae_...`); sourmash and GTDB-Tk source data
+  use GTDB species names (`species_raw`/`classification` retain the raw GTDB
+  provenance).
+- Unified all tiers on NCBI taxon naming: added
+  `analysis/taxonomy_names.py` with bundled compact R226/R232 GTDB→NCBI
+  species difference maps (official GTDB crosswalks) and current NCBI rename
+  aliases. sourmash and gtdbtk now convert GTDB species to NCBI labels by
+  default (`species_raw`/`classification` preserve raw GTDB provenance);
+  mash legacy names are normalized; cpin `Borrelia_burgdorferi` updated to
+  current NCBI `Borreliella_burgdorferi`.
+
+### Removed
+
+- Removed legacy CLI commands and aliases: hidden `gside species` (use
+  `gside scan`), hidden `gside db status` (use `gside db list`), and `gside db
+  setup -t/--tier` (use `-d/--db`).
+- Removed legacy mode names and DB prefixes `panel` (use `ani`) and
+  `mash_refseq` (use `mash`) from the CLI, Python ANI API, database setup, and
+  layer resolution. Bacmap callers now use `gside scan`, `db setup -d`, and the
+  canonical modes.
 
 ## [0.2.6] - 2026-12-06
 

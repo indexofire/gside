@@ -46,15 +46,13 @@ gside 的参考数据库按五个**层**（D1–D5）组织。层名、扫描模
 
 ## 命令
 
-### 查看状态
+### 列出数据库
 
 ```bash
-gside db status
+gside db list
 ```
 
 ```
-Database root: ~/.local/share/gside/db (source: xdg)
-
                 gside databases
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
@@ -68,9 +66,9 @@ Database root: ~/.local/share/gside/db (source: xdg)
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
-`db status` 会先输出实际数据库根目录及其来源（`env`/`xdg`/`custom`）；
-`gside db list` 输出同样的表但不带根目录行。`--format json` 在载荷中增加
-`root`/`root_source` 键。
+`gside db list` 读取解析后的数据库根目录并输出“层 → 数据库”视图。MCP 的
+`db_status` 工具还会报告实际根目录及其来源（`env`/`xdg`/`custom`）：
+JSON 增加 `root`/`root_source`，表格首行增加 `Database root:`。
 
 ### 安装 / 更新
 
@@ -86,7 +84,7 @@ gside db setup -d gtdbtk         # 注册 D5_gtdbtk/default（外部数据）
 gside db setup -d all            # ani + mash（不含 sourmash / gtdbtk）
 ```
 
-不带 `-d`/`--tier` 时默认安装 `ani`。ANI 会先尝试从 GitHub Release 下载预构建
+不带 `-d` 时默认安装 `ani`。ANI 会先尝试从 GitHub Release 下载预构建
 sketch，失败后按随包 manifest 从 NCBI 下载基因组并构建。Mash sketch 从
 Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码。
 
@@ -99,9 +97,6 @@ Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码�
 `default/gtdb-reps-k31.zip`；不会自动转换。rocksdb 是可选派生索引：zip 与
 `lineages.csv` 仍是必需项；构建会写入 `gtdb-k31.rocksdb.json`
 （目录大小 + SHA256），后续 scan 不再重新哈希 12GB。
-
-`-t/--tier` 是旧写法；推荐使用 `-d/--db [LAYER:]default`。两者使用同一套层
-词汇。
 
 自定义数据库（marker FASTA + 规则、panel sketch、mash sketch、sourmash
 zip/lineages 或 GTDB-Tk 数据目录）可先准备目录，再用
@@ -125,7 +120,7 @@ gside db setup -d gtdbtk --source /data/gtdbtk/release232
 GTDB-Tk 标志目录：`taxonomy/`，以及 `markers/` 或 `pplacer/`。
 
 没有 D5 条目时，扫描仍会回退到 `GTDBTK_DATA_PATH` / `GTDBDB` 以兼容旧用法，
-但 `gside db status` 会把 D5 显示为 missing。
+但 `gside db list` 会把 D5 显示为 missing。
 
 命名 GTDB-Tk 数据库可让多个版本共存：
 
@@ -267,7 +262,7 @@ export GTDBTK_DATA_PATH=/path/to/D8_gtdbtk
 
 ### gside 报告什么
 
-`gside db status` 覆盖五个扫描层，包括 D5 GTDB-Tk 指针。`gside validate`
+`gside db list` 覆盖五个扫描层，包括 D5 GTDB-Tk 指针。`gside validate`
 在 `validation.json` 中记录每个工具的状态（`tools.checkm2`、
 `tools.gtdbtk`、`errors`）。只有两个工具都运行成功时退出码才为 0。
 
@@ -291,9 +286,9 @@ wheel 内置 marker 层（`D1_marker/default` + `D1_marker/cpin`）作为种子�
 使用时复制到数据库根目录，因此任何 `gside db setup` 之前
 `gside scan -m marker` 就能工作。
 
-`gside db status` 报告实际根目录及其来源（`env`/`xdg`/`custom`）——
-JSON 为 `root`/`root_source`，表格为 `Database root:` 行；`gside db list`
-保持纯数据库视图。
+`gside db list` 读取实际根目录（`env`/`xdg`/`custom`）；MCP 的
+`db_status` 工具报告根目录及其来源——JSON 为 `root`/`root_source`，表格为
+`Database root:` 行。
 
 | 变量 | 默认 | 说明 |
 |------|------|------|

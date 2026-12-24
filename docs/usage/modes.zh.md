@@ -195,19 +195,23 @@ GTDB-Tk 二进制与参考数据版本必须匹配：R226 对应 GTDB-Tk 2.4.1�
 | 含 `s__` 位阶 | 提取物种名，confidence=high（权威） |
 | 无 `s__` 位阶 | Unknown，confidence=low |
 
-GTDB-Tk 输出的是 **GTDB 标签**，可能和 NCBI 名称不同。例如 GTDB R232 把
-*Clostridium perfringens* 归为 `Sarcina perfringens`；`result.species` /
-`species_raw` 跟随 GTDB，`result.classification` 保留完整谱系。这是命名差异，
-不是鉴定成了另一种菌。`database.version` 优先读 D5 的 `metadata.yaml`，缺失时
-回退到参考数据自带的 `metadata/metadata.txt`（`VERSION_DATA=r232` → `R232`）。
+GTDB-Tk 输出的是 **GTDB 标签**，可能和 NCBI 名称不同。gside 以 NCBI 分类
+命名为统一基准，在返回结论前把 GTDB 物种名转换为 NCBI 名称。例如 GTDB R232
+把 *Clostridium perfringens* 归为 `Sarcina perfringens`，内置 R226/R232
+交叉表会转换为 `Clostridium_perfringens`，同时 `species_raw` 保留原始 GTDB
+物种串（`Sarcina perfringens`），`result.classification` 保留完整 GTDB 谱系。
+这是命名转换，不是鉴定成了另一种菌。`database.version` 优先读 D5 的
+`metadata.yaml`，缺失时回退到参考数据自带的 `metadata/metadata.txt`
+（`VERSION_DATA=r232` → `R232`）。
 
 GTDB-Tk 视为最高权威层：`gtdbtk` 的判定优先于任何 L2 ANI/MinHash 判定，
 与低层置信度无关。
 
-### NCBI 翻译
+### NCBI 谱系翻译
 
 GTDB-Tk 自带独立工具 `gtdb_to_ncbi_majority_vote`（不在 `classify_wf` 默认流程中），
-通过多数投票把 GTDB 分类翻译为 NCBI 分类。它需要 GTDB metadata 表
+通过多数投票把 GTDB 分类翻译为完整 NCBI 谱系。物种名转换为 NCBI 命名已是
+gside 默认行为；该可选工具用于补充完整 NCBI 谱系。它需要 GTDB metadata 表
 （从 <https://data.ace.uq.edu.au/public/gtdb/data/releases/latest/> 下载
 `bac120_metadata.tsv.gz`）：
 
@@ -216,34 +220,58 @@ gside scan contigs.fna -m gtdbtk \
   --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
 ```
 
-结果中 `species`/`classification` 仍是 GTDB 标签，额外增加
-`ncbi_classification`（完整谱系）和 `ncbi_species`（规范 `Genus_species`）。
-古菌使用 `ar53_metadata.tsv.gz`；程序按文件名自动选择参数。翻译失败会增加
-`ncbi_error`，但不会丢弃 GTDB 结果。
+结果中 `classification` 保留原始 GTDB 谱系，额外增加
+`ncbi_classification`（完整 NCBI 谱系）和 `ncbi_species`（规范 `Genus_species`，
+与已转换的 `species` 一致）。古菌使用 `ar53_metadata.tsv.gz`；程序按文件名自动
+选择参数。翻译失败会增加 `ncbi_error`，但不会丢弃 GTDB 结果。
 
-### 名称规范化与 NCBI/GTDB 差异
+### 名称规范化与 NCBI 基准 {: #name-normalization-and-ncbi-basis }
 
 所有层都通过 `analysis/species_name.py` 规范化物种字符串：从谱系中取最后一个
 `s__` 位阶，去掉位阶前缀、登录号（`GCF_...`）和 GTDB 消歧后缀
 （`Campylobacter_D jejuni` → `Campylobacter_jejuni`），把 `sp.`/`spp.`/占位符
 转为 `Unknown`，输出 `Genus_species`，并把末尾的菌株/亚种信息保留在 `strain`
-（原始字符串保留在 `species_raw`）。
+（`species_raw` 保留工具原始字符串）。
 
-这只是字符串规范化，**不是分类学同义词翻译**：项目没有内建的 NCBI↔GTDB
-同义词表。各层标签来自自己的数据库：
+gside 以 **NCBI 分类命名作为所有层的统一基准**：
 
-- marker：`marker_rules.yaml` 中的 species 键（人工维护的名称，包括有意保留的
-  `Shigella`、`Salmonella` 属级标签）；
-- ani / mash：`<db>/metadata.tsv`（或 `taxa_map.tsv`）的 reference→species 列；
-- sourmash：`<db>/lineages.csv` 中按 `;` 分隔的最后一段；
-- gtdbtk：GTDB 谱系的最后一个 `s__` 位阶。
+- marker：`marker_rules.yaml` 中的 species 键；随包 `default` 数据库采用当前
+  NCBI 分类名（包括有意保留的 `Shigella`、`Salmonella` 属级标签和 NCBI 的
+  种组 `Bacillus_cereus_group`）。随包 `cpin` 扩展保留 CPIN 识别网/上报标签，
+  其中物种名采用当前 NCBI 名（例如用 `Borreliella_burgdorferi` 取代旧的
+  `Borrelia_burgdorferi`；属、科与 `Aeromonas_*` 目标标签保留）；
+- ani：`<db>/metadata.tsv`（或 `taxa_map.tsv`）的 reference→species 列
+  （随包面板使用 NCBI 组装记录的 organism 名称；截至 2026-12-23，全部 78 个
+  规范标签均与当前 NCBI 科学名一致）；
+- mash：RefSeq sketch 的参考 ID（`Genus_species_GCF_...`，源自 NCBI/RefSeq 的
+  快照），若提供 `metadata.tsv`/`taxa_map.tsv` 则优先查表。旧的 sketch ID 会
+  应用当前 NCBI 重命名（例如 `Haemophilus_parainfluenzae_...` →
+  `Parahaemophilus_parainfluenzae`）；
+- sourmash：`<db>/lineages.csv` 中按 `;` 分隔的最后一段（GTDB rs226）；在规范
+  化前使用内置 R226 交叉表把 GTDB 物种差异转换为 NCBI 名称；
+  `gather_partition[].species` 与 `species` 均为 NCBI 标签，`species_raw`
+  保留原始 GTDB 串；
+- gtdbtk：GTDB 谱系的最后一个 `s__` 位阶；使用内置 R232 交叉表转换为 NCBI
+  名称（按 `database.version` 选择发布版本）；`species` 为 NCBI 名，
+  `species_raw` 保留原始 GTDB 物种串，`classification` 保留完整原始 GTDB
+  谱系。
 
-因此已知命名差异会原样保留：GTDB R232 把 *Clostridium perfringens* 报为
-`Sarcina_perfringens`，把 *B. pseudomallei* 分支报为 `Burkholderia_mallei`，
-而 marker/ANI 数据使用 `Clostridium_perfringens` / `Burkholderia_pseudomallei`。
-`verdict.supporting` 与 `verdict.agreement` 按规范标签精确比较，这类拼写差异会
-降低一致数而不会自动别名合并。需要 GTDB-Tk 同时给出 NCBI 名称时，使用
-`--gtdbtk-ncbi-metadata`。
+内置转换表是基于官方 GTDB R226/R232 `gtdb_to_ncbi`/`gtdb_vs_ncbi` NCBI 多数
+结果生成的紧凑差异表，并叠加当前 NCBI 重命名（`Mycoplasmoides_pneumoniae`、
+`Parahaemophilus_parainfluenzae`、`Borreliella_burgdorferi`）。因此 sourmash
+与 GTDB-Tk 不会再和 marker/ANI 在 GTDB/NCBI 同物异名上打架：
+GTDB `Sarcina perfringens` → `Clostridium_perfringens`、GTDB
+`Burkholderia mallei` → `Burkholderia_pseudomallei`，
+`verdict.supporting`/`verdict.agreement` 在统一 NCBI 标签上比较。没有 NCBI
+多数对应的类群回退到普通规范化 GTDB 标签（占位符仍为 `Unknown`）。
+
+有一类生物学差异无法仅靠名称转换消除：GTDB 将志贺菌（*Shigella*）并入大肠
+埃希菌（*Escherichia coli*；R226/R232 物种树中没有 `Shigella` 物种），因此
+sourmash 或 GTDB-Tk 鉴定志贺菌基因组时会报告 `Escherichia_coli`；marker 规则
+与 RefSeq ANI/mash 参考仍保留 NCBI 的 `Shigella`/`Shigella_*` 标签。gside
+不会仅凭 marker 证据改写 GTDB 判定；各方法在该类群间不一致时，仲裁将 `scope`
+记为 `complex`、`ambiguity_reason` 为 `same_genomic_species_complex`，原始
+GTDB 溯源仍保留在 `species_raw`/`classification`。
 
 ### 性能默认值
 

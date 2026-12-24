@@ -22,7 +22,7 @@ _EXPECTED: dict[str, str] = {
     # CPIN bacteria (RefSeq reference strains used to extract the markers)
     "GCF_000742195.1": "Brucella",
     "GCF_000195955.2": "Mycobacterium_tuberculosis",
-    "GCF_000008685.2": "Borrelia_burgdorferi",
+    "GCF_000008685.2": "Borreliella_burgdorferi",
     "GCF_000834295.1": "Yersinia_pseudotuberculosis",
     "GCF_011064845.1": "Citrobacter",
     "GCF_000013125.1": "Anaplasmataceae",

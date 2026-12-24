@@ -36,10 +36,10 @@ pip install -e .      # gside 本体（或直接 pip install gside）
 
 ```bash
 gside -V              # gside, version 0.2.6
-gside db status       # marker（D1_marker）必须是 ✅
+gside db list         # marker（D1_marker）必须是 ✅
 ```
 
-`db status` 会列出每个数据库、所属层与路径；❌ 表示缺失，可用
+`db list` 会列出每个数据库、所属层与路径；❌ 表示缺失，可用
 `gside db setup -d <layer>` 安装。
 
 ## 4. 第一次鉴定（秒级）

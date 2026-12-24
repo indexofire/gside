@@ -54,8 +54,7 @@ print(ani.to_dict()["result"]["species"])
 print(ani.to_dict()["result"]["top_hits"][:3])
 ```
 
-`mode` 必须是 `"ani"` 或 `"mash"`（旧的 `"panel"` / `"mash_refseq"`
-写法仍会归一化）。返回 `AniIdResult`；`result` 含
+`mode` 必须是 `"ani"` 或 `"mash"`。返回 `AniIdResult`；`result` 含
 `species`、`confidence` 与 `top_hits`（ANI/identity、aligned fraction）。
 
 ## Sourmash 与 GTDB-Tk
@@ -73,12 +72,13 @@ ncbi = identify_by_gtdbtk(
 ).to_dict()
 ```
 
-`identify_by_sourmash` 执行 GTDB gather，返回 `SourmashIdResult`。
+`identify_by_sourmash` 执行 GTDB gather，返回 `SourmashIdResult`；GTDB 物种名
+会转换为 NCBI 分类命名基准（原始 GTDB 记录保留在 `species_raw`）。
 `identify_by_gtdbtk` 返回 `GtdbkResult`，优先使用已注册的 `D5_gtdbtk/default`，
-否则回退 `GTDBTK_DATA_PATH`。物种字符串统一规范化为 `Genus_species`；NCBI/GTDB
-命名差异处理见[鉴定模式](modes.zh.md#ncbigtdb)。`ncbi_metadata=`
-会调用随 GTDB-Tk 安装的 `gtdb_to_ncbi_majority_vote`，并增加
-`ncbi_classification` / `ncbi_species`，不覆盖 GTDB 结果。
+否则回退 `GTDBTK_DATA_PATH`；物种结果同样转换为 NCBI 命名，`classification`
+保留原始 GTDB 谱系。转换规则见[鉴定模式](modes.zh.md#name-normalization-and-ncbi-basis)。
+传入 `ncbi_metadata=` 会调用随 GTDB-Tk 安装的 `gtdb_to_ncbi_majority_vote`，
+增加完整 NCBI 谱系字段 `ncbi_classification` / `ncbi_species`。
 
 ## Reads（读段筛选）
 

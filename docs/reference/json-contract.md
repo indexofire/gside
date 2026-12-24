@@ -229,8 +229,20 @@ genus, or a close-relative complex.
 | marker | `Streptococcus_agalactiae` | `Streptococcus_agalactiae` (unchanged) |
 | ani | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
 | mash | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
-| sourmash | `...;s__Vibrio parahaemolyticus` | `Vibrio_parahaemolyticus` |
-| gtdbtk | `Vibrio cholerae` | `Vibrio_cholerae` |
+| sourmash | `...;s__Sarcina perfringens` | `Clostridium_perfringens` (GTDB→NCBI converted; raw in `species_raw`) |
+| gtdbtk | `...;s__Sarcina perfringens` | `Clostridium_perfringens` (GTDB→NCBI converted; raw in `species_raw`) |
+
+marker/ANI/mash labels follow NCBI taxon naming, and GTDB-only layers
+(sourmash/GTDB-Tk) are converted to the same NCBI baseline using the bundled
+GTDB R226/R232 crosswalk (unmapped taxa fall back to normalized GTDB labels).
+Raw GTDB provenance stays in `species_raw` (and the raw `classification` for
+GTDB-Tk). Current NCBI renames such as `Mycoplasmoides_pneumoniae`,
+`Parahaemophilus_parainfluenzae`, and `Borreliella_burgdorferi` are applied
+consistently. One difference is biological rather than nominal: GTDB merges
+Shigella into Escherichia coli, so sourmash/GTDB-Tk report `Escherichia_coli`
+for those genomes while marker/ANI/mash keep NCBI `Shigella`/`Shigella_*`
+labels; mixed-method arbitration records that pair as `scope: complex`
+(`same_genomic_species_complex`).
 
 Marker registry labels are already in contract form: `Salmonella_enterica`,
 `Salmonella_bongori`, `Salmonella` (genus fallback), `Vibrio_parahaemolyticus`,
@@ -246,9 +258,9 @@ Species-group placeholders (`Campylobacter sp.`) and `Unknown` are emitted as
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `result.classification` | str | GTDB lineage from `gtdbtk.*.summary.tsv` |
-| `result.ncbi_classification` | str | Optional NCBI majority-vote lineage (`--gtdbtk-ncbi-metadata`) |
-| `result.ncbi_species` | str | Canonical `Genus_species` derived from the NCBI lineage |
+| `result.classification` | str | Raw GTDB lineage from `gtdbtk.*.summary.tsv` |
+| `result.ncbi_classification` | str | Optional full NCBI majority-vote lineage (`--gtdbtk-ncbi-metadata`) |
+| `result.ncbi_species` | str | Canonical `Genus_species` derived from the optional NCBI lineage (`species` is already GTDB→NCBI converted) |
 | `result.ncbi_error` | str | Optional translator error; the GTDB call is still returned |
 | `database.version` | str | GTDB release (`R232`) from `metadata.yaml` or the data's `metadata/metadata.txt` |
 
@@ -266,7 +278,7 @@ Species-group placeholders (`Campylobacter sp.`) and `Unknown` are emitted as
 |-------|------|-------------|
 | `result.ani` | float \| null | Containment ANI of the best match (0-100) |
 | `result.f_unique_weighted` | float | Fraction of query hashes in the best match |
-| `result.gather_partition` | list | Per-match `species` / `f_unique_weighted` / `ani` |
+| `result.gather_partition` | list | Per-match NCBI-canonical `species` / `f_unique_weighted` / `ani` |
 | `result.flags` | list[str] | `possible_mixture` when >=2 distinct species each reach 10% with ANI >= 93 |
 
 Confidence follows the containment ANI (95/93 bands, same as ani). If the

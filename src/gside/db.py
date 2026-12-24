@@ -97,8 +97,8 @@ _TIERS: dict[str, dict[str, Any]] = {
     },
 }
 
-# Which query kinds each layer's engine accepts (documented in `db status`
-# and `db list` so users can see FASTA-only layers before choosing a mode).
+# Which query kinds each layer's engine accepts (documented in `db list`
+# and MCP `db_status` so users can see FASTA-only layers before choosing a mode).
 _TIER_INPUTS: dict[str, str] = {
     "marker": "FASTA/FASTQ",
     "ani": "FASTA",
@@ -106,12 +106,6 @@ _TIER_INPUTS: dict[str, str] = {
     "sourmash": "FASTA/FASTQ",
     "gtdbtk": "FASTA",
     "all": "FASTA/FASTQ",
-}
-
-# Legacy setup spellings accepted by `db setup` and normalized to layers.
-_LEGACY_TIER_NAMES: dict[str, str] = {
-    "panel": "ani",
-    "mash_refseq": "mash",
 }
 
 
@@ -254,15 +248,8 @@ def db_status() -> dict[str, dict[str, Any]]:
     }
 
 
-def _canonical_tier(tier: str) -> str:
-    """Normalize a setup target: legacy names → canonical layer names."""
-    name = tier.strip()
-    return _LEGACY_TIER_NAMES.get(name, name)
-
-
 def db_setup(tier: str = "ani", source: str = "", index_format: str = "zip") -> dict[str, str]:
-    """Install/register one layer's default database (legacy tier names normalize)."""
-    tier = _canonical_tier(tier)
+    """Install/register one layer's default database."""
     if tier not in _TIERS:
         raise ValueError(f"unknown layer {tier!r}; expected one of {sorted(_TIERS)}")
     if index_format not in _SOURMASH_INDEX_FORMATS:
@@ -389,7 +376,6 @@ def db_index(
     tier: str = "sourmash", index_format: str = "rocksdb", *, force: bool = False
 ) -> dict[str, str]:
     """Build an auxiliary index for an existing database."""
-    tier = _canonical_tier(tier)
     if index_format not in _SOURMASH_INDEX_FORMATS:
         raise ValueError(
             f"unknown index format {index_format!r}; expected"
@@ -439,7 +425,7 @@ def db_add(layer: str, source: str | Path, name: str, *, force: bool = False) ->
     marker/ani/mash/sourmash are copied into ``<root>/D<layer>/<name>/`` and
     gtdbtk is registered as a symlink (its reference data is external).
     """
-    layer = _canonical_tier(layer)
+    layer = layer.strip()
     if layer not in _COMPONENTS:
         raise ValueError(f"unknown layer {layer!r}; expected one of: {', '.join(_COMPONENTS)}")
     if not _DB_NAME_RE.fullmatch(name) or ".." in name:
@@ -886,7 +872,7 @@ def _database_rows() -> list[tuple[str, str, str, str, str]]:
 
 
 def format_databases(fmt: str) -> str:
-    """Render the mode → database view for ``db list``/``db status``.
+    """Render the mode → database view for ``db list``.
 
     Every row is a database ``-d [MODE:]NAME`` can select: the layer's
     default database plus any named databases under the database root. The JSON
@@ -922,7 +908,7 @@ def format_databases(fmt: str) -> str:
 
 
 def _databases_payload() -> dict[str, Any]:
-    """The JSON document behind ``db list``/``db status`` (modes + layers)."""
+    """The JSON document behind ``db list`` (modes + layers)."""
     from gside.db_registry import DEFAULT_NAME, enumerate_databases
 
     modes: dict[str, list[dict[str, Any]]] = {}
@@ -941,7 +927,7 @@ def _databases_payload() -> dict[str, Any]:
 
 
 def format_status(fmt: str) -> str:
-    """``db status``: the same database view plus the effective root.
+    """MCP ``db_status``: the same database view plus the effective root.
 
     JSON adds ``root``/``root_source`` (env/xdg/custom); the table
     prepends a ``Database root:`` line; tsv/csv keep the machine schema
@@ -989,73 +975,3 @@ def _render_table(
         width=120,
     ).print(table)
     return buffer.getvalue().rstrip("\n")
-
-
-def run_db_command(args: list[str]) -> int:
-    if not args or args[0] == "status":
-        _print_status()
-        return 0
-
-    sub = args[0]
-    if sub == "setup":
-        tier = "ani"
-        source = ""
-        index_format = "zip"
-        i = 1
-        while i < len(args):
-            if args[i] == "--tier" and i + 1 < len(args):
-                tier = args[i + 1]
-                i += 2
-            elif args[i] == "--source" and i + 1 < len(args):
-                source = args[i + 1]
-                i += 2
-            elif args[i] == "--index-format" and i + 1 < len(args):
-                index_format = args[i + 1]
-                i += 2
-            else:
-                i += 1
-        results = db_setup(tier, source, index_format)
-        has_error = False
-        for name, msg in results.items():
-            print(f"  {name}: {msg}")
-            if _is_setup_error(msg):
-                has_error = True
-        return 1 if has_error else 0
-    elif sub == "index":
-        tier = "sourmash"
-        index_format = "rocksdb"
-        force = False
-        i = 1
-        while i < len(args):
-            if args[i] in ("--tier", "--db") and i + 1 < len(args):
-                tier = args[i + 1]
-                i += 2
-            elif args[i] == "--index-format" and i + 1 < len(args):
-                index_format = args[i + 1]
-                i += 2
-            elif args[i] == "--force":
-                force = True
-                i += 1
-            else:
-                i += 1
-        results = db_index(tier, index_format, force=force)
-        has_error = False
-        for name, msg in results.items():
-            print(f"  {name}: {msg}")
-            if _is_setup_error(msg):
-                has_error = True
-        return 1 if has_error else 0
-    elif sub == "list":
-        _print_tiers()
-        return 0
-    else:
-        print(f"unknown subcommand: {sub} (status|setup|index|list)")
-        return 1
-
-
-def _print_status() -> None:
-    print(format_status("table"))
-
-
-def _print_tiers() -> None:
-    print(format_databases("table"))

@@ -1,4 +1,4 @@
-"""Unified `gside scan` command: mode/input validation and alias behaviour."""
+"""Unified `gside scan` command: mode/input validation and legacy-command removal."""
 
 from __future__ import annotations
 
@@ -109,21 +109,11 @@ class TestMetaMovedToGmeta:
         assert result.exit_code != 0
 
 
-class TestAliases:
-    def test_species_alias_forwards(self, monkeypatch):
-        calls = _capture(monkeypatch, "_run_species")
-        assert CliRunner().invoke(main, ["species", "g.fna", "-m", "ani"]).exit_code == 0
-        assert calls["args"][1] == "ani"
-
-    def test_species_alias_defaults_to_marker(self, monkeypatch):
-        calls = _capture(monkeypatch, "_run_species")
-        assert CliRunner().invoke(main, ["species", "g.fna"]).exit_code == 0
-        assert calls["args"][1] == "marker"
-
-    def test_species_alias_rejects_meta_modes(self):
-        result = CliRunner().invoke(main, ["species", "r.fq", "-m", "kraken2"])
+class TestRemovedAliases:
+    def test_species_command_is_gone(self):
+        result = CliRunner().invoke(main, ["species", "g.fna"])
         assert result.exit_code == 2
-        assert "unknown mode" in result.output
+        assert "No such command" in result.output
 
     def test_scan_is_the_only_visible_command(self):
         result = CliRunner().invoke(main, ["--help"])
@@ -134,9 +124,9 @@ class TestAliases:
 
 
 class TestReadsCapableGenomeTiers:
-    def test_mash_refseq_accepts_fastq(self, monkeypatch):
+    def test_mash_accepts_fastq(self, monkeypatch):
         calls = _capture(monkeypatch, "_run_species")
-        assert CliRunner().invoke(main, ["scan", "r.fq", "-m", "mash_refseq"]).exit_code == 0
+        assert CliRunner().invoke(main, ["scan", "r.fq", "-m", "mash"]).exit_code == 0
         assert calls["args"][1] == "mash"
 
     def test_sourmash_accepts_fastq(self, monkeypatch):
@@ -164,7 +154,7 @@ class TestCompositeModes:
 
     def test_combination_of_reads_capable_tiers(self, monkeypatch):
         calls = _capture(monkeypatch, "_run_species")
-        result = CliRunner().invoke(main, ["scan", "r.fq", "-m", "marker+mash_refseq+sourmash"])
+        result = CliRunner().invoke(main, ["scan", "r.fq", "-m", "marker+mash+sourmash"])
         assert result.exit_code == 0
         assert calls["args"][1] == "marker+mash+sourmash"
 
@@ -300,12 +290,8 @@ class TestDbSelection:
 
 
 class TestLegacyModeAliases:
-    def test_panel_normalizes_to_ani(self, monkeypatch):
-        calls = _capture(monkeypatch, "_run_species")
-        assert CliRunner().invoke(main, ["species", "g.fna", "-m", "panel"]).exit_code == 0
-        assert calls["args"][1] == "ani"
-
-    def test_mash_refseq_normalizes_to_mash(self, monkeypatch):
-        calls = _capture(monkeypatch, "_run_species")
-        assert CliRunner().invoke(main, ["species", "g.fq", "-m", "mash_refseq"]).exit_code == 0
-        assert calls["args"][1] == "mash"
+    @pytest.mark.parametrize("mode", ["panel", "mash_refseq"])
+    def test_legacy_modes_are_rejected(self, mode):
+        result = CliRunner().invoke(main, ["scan", "g.fna", "-m", mode])
+        assert result.exit_code == 2
+        assert "unknown mode" in result.output

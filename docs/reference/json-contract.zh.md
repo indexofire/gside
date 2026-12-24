@@ -214,8 +214,18 @@ DEC/EIEC、志贺菌血清型等致病型/血清型分型属于 gspec，不在 g
 | marker | `Streptococcus_agalactiae` | `Streptococcus_agalactiae`（原样） |
 | ani | `Streptococcus agalactiae 2603V/R` | `Streptococcus_agalactiae` |
 | mash | `Streptococcus_agalactiae_GCF_949788565.1` | `Streptococcus_agalactiae` |
-| sourmash | `...;s__Vibrio parahaemolyticus` | `Vibrio_parahaemolyticus` |
-| gtdbtk | `Vibrio cholerae` | `Vibrio_cholerae` |
+| sourmash | `...;s__Sarcina perfringens` | `Clostridium_perfringens`（GTDB→NCBI 转换；原始串在 `species_raw`） |
+| gtdbtk | `...;s__Sarcina perfringens` | `Clostridium_perfringens`（GTDB→NCBI 转换；原始串在 `species_raw`） |
+
+marker/ANI/mash 使用 NCBI 分类命名；仅输出 GTDB 名称的层（sourmash/GTDB-Tk）
+通过内置 GTDB R226/R232 交叉表转换为同一 NCBI 基准（无对应的类群回退到规范化
+GTDB 名称）。原始 GTDB 记录保留在 `species_raw`（GTDB-Tk 另有原始
+`classification`）。当前 NCBI 重命名（`Mycoplasmoides_pneumoniae`、
+`Parahaemophilus_parainfluenzae`、`Borreliella_burgdorferi`）在所有层一致应用。
+有一类差异属于分类学处理而非同物异名：GTDB 将志贺菌并入大肠埃希菌，因此
+sourmash/GTDB-Tk 对志贺菌基因组报告 `Escherichia_coli`，而 marker/ANI/mash
+保留 NCBI 的 `Shigella`/`Shigella_*` 标签；多法仲裁把这两类标签间的分歧标为
+`scope: complex`（`same_genomic_species_complex`）。
 
 marker 注册标签本身即契约形式：`Salmonella_enterica`、
 `Salmonella_bongori`、`Salmonella`（属级回退）、
@@ -231,9 +241,9 @@ marker 注册标签本身即契约形式：`Salmonella_enterica`、
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `result.classification` | str | `gtdbtk.*.summary.tsv` 中的 GTDB 谱系 |
-| `result.ncbi_classification` | str | 可选的 NCBI 多数投票谱系（`--gtdbtk-ncbi-metadata`） |
-| `result.ncbi_species` | str | 从 NCBI 谱系得到的规范 `Genus_species` |
+| `result.classification` | str | `gtdbtk.*.summary.tsv` 中的原始 GTDB 谱系 |
+| `result.ncbi_classification` | str | 可选的完整 NCBI 多数投票谱系（`--gtdbtk-ncbi-metadata`） |
+| `result.ncbi_species` | str | 从可选 NCBI 谱系得到的规范 `Genus_species`（`species` 已默认 GTDB→NCBI 转换） |
 | `result.ncbi_error` | str | 可选翻译错误；GTDB 判定仍保留 |
 | `database.version` | str | GTDB release（如 `R232`），来自 `metadata.yaml` 或数据的 `metadata/metadata.txt` |
 
@@ -251,7 +261,7 @@ marker 注册标签本身即契约形式：`Salmonella_enterica`、
 |---|---|---|
 | `result.ani` | float \| null | 最佳匹配的 containment ANI（0-100） |
 | `result.f_unique_weighted` | float | 最佳匹配占查询哈希的比例 |
-| `result.gather_partition` | list | 逐匹配的 `species` / `f_unique_weighted` / `ani` |
+| `result.gather_partition` | list | 逐匹配的 NCBI 规范 `species` / `f_unique_weighted` / `ani` |
 | `result.flags` | list[str] | 两个及以上不同物种各自 ≥10% 且 ANI ≥93 时为 `possible_mixture` |
 
 置信度按 containment ANI 的 95/93 分界（与 ani 一致）；若 gather CSV 无 ANI

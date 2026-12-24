@@ -19,9 +19,6 @@ _TIER_BY_MODE = {
     "mash": "D3_mash",
 }
 
-# Legacy mode spellings accepted at the API surface and normalized.
-_MODE_ALIASES = {"panel": "ani", "mash_refseq": "mash"}
-
 _AF_MIN = 0.65
 _MASH_IDENTITY_HIGH = 0.97
 _MASH_IDENTITY_MEDIUM = 0.90
@@ -208,7 +205,6 @@ def identify_by_ani(
     threads: int = 4,
     dbs: Sequence[str | Path] | None = None,
 ) -> AniIdResult:
-    mode = _MODE_ALIASES.get(mode, mode)
     if mode not in _TIER_BY_MODE:
         raise ValueError(f"unsupported ANI mode {mode!r}; expected one of {sorted(_TIER_BY_MODE)}")
     tier_name = _TIER_BY_MODE[mode]

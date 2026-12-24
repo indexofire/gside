@@ -56,7 +56,7 @@ pixi run gside -V
 
 ```bash
 export GSIDE_PIXI_BIN=/path/to/conda/env/bin
-gside db status
+gside db list
 ```
 
 ## Python 库
@@ -106,9 +106,8 @@ mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 print(ani.to_dict()["result"]["species"])
 ```
 
-`mode` 可为 `"ani"`（skani ANI）或 `"mash"`（mash 距离）；旧的
-`"panel"` / `"mash_refseq"` 写法仍会归一化。用 `db_dir=` 指定非默认数据库
-根目录。
+`mode` 可为 `"ani"`（skani ANI）或 `"mash"`（mash 距离）。用 `db_dir=` 指定
+非默认数据库根目录。
 
 ### Sourmash / GTDB-Tk
 
@@ -119,7 +118,7 @@ sourmash = identify_by_sourmash("contigs.fna").to_dict()
 gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
 ```
 
-GTDB-Tk 优先使用已注册的 `D5_gtdbtk/default`，否则回退到 `GTDBTK_DATA_PATH`；sourmash 使用 `sourmash` 层的 GTDB gather 数据库。
+GTDB-Tk 优先使用已注册的 `D5_gtdbtk/default`，否则回退到 `GTDBTK_DATA_PATH`；sourmash 使用 `sourmash` 层的 GTDB gather 数据库。这两个源数据为 GTDB 命名的层都会把物种标签转换为 NCBI 分类命名基准（原始 GTDB 记录保留在 `species_raw`，GTDB-Tk 的原始谱系保留在 `classification`）。
 
 ### Read screening
 
@@ -219,9 +218,8 @@ L1  marker                  靶基因存在/缺失
 人类可读列表使用带边框的 Rich 表格；机器格式保持稳定。
 
 ```bash
-gside db status
 gside db list
-gside db status -f json
+gside db list -f json
 gside db list -f tsv
 gside db setup -d ani
 ```
@@ -240,7 +238,7 @@ gside db setup -d ani
 ## 输出与自动化
 
 - `gside scan` 默认每个样本输出一个 JSON 文档；表格可用 `-f tsv`、`-f md`、`-f csv`。
-- `gside db status/list` 默认人类可读表格；自动化用 `-f json|tsv|csv`。
+- `gside db list` 默认人类可读表格；自动化用 `-f json|tsv|csv`。
 - `gside validate` 写 `validation.json`，质量判定失败时以非零退出。
 - 结构化缺库错误包含 `suggested_command`、`missing_tier` 和 `estimated_size`。
 - `gside mcp`（或 `gside-mcp`）启动 MCP stdio 服务器，暴露物种鉴定和数据库操作。

@@ -54,7 +54,7 @@ rules:
   - tlh
   min_hits: 1
   min_identity: 90
-- species: Haemophilus_parainfluenzae
+- species: Parahaemophilus_parainfluenzae
   genes:
   - ribf-hpi
   - sera-hpi
@@ -64,13 +64,13 @@ rules:
   min_identity: 90
   note: >-
     Species anchor = ribf-hpi (GTP cyclohydrolase II RibF, 648bp) - 98.6%
-    in the confirmed H. parainfluenzae strain (mash-verified), max 83.4%
+    in the confirmed P. parainfluenzae strain (mash-verified), max 83.4%
     in H. influenzae/haemolyticus/pittmaniae (6.6pt specificity margin).
     sera-hpi (phosphoglycerate dehydrogenase) provides a second
-    chromosomal marker. H. parainfluenzae is commonly misidentified as
-    H. influenzae in clinical labs; this rule enables correct species
-    assignment for those strains (they previously reported Unknown
-    because hpd is H. influenzae-specific).
+    chromosomal marker. P. parainfluenzae (formerly H. parainfluenzae) is
+    commonly misidentified as H. influenzae in clinical labs; this rule
+    enables correct species assignment for those strains (they previously
+    reported Unknown because hpd is H. influenzae-specific).
 - species: Listeria_monocytogenes
   genes:
   - hly
@@ -213,7 +213,7 @@ rules:
   - mip
   min_hits: 1
   min_identity: 90
-- species: Mycoplasma_pneumoniae
+- species: Mycoplasmoides_pneumoniae
   genes:
   - tuf-mp
   - gyrb-mp
@@ -225,8 +225,9 @@ rules:
   min_identity: 90
   note: >-
     Species anchor = tuf-mp (elongation factor Tu, 1185bp, 100% conserved
-    across 30 diverse real-world strains, zero homology in M. genitalium
-    and M. hominis). gyrb-mp provides a second chromosomal anchor. P1
+    across 30 diverse real-world strains, zero homology in
+    Mycoplasmoides genitalium and Metamycoplasma hominis). gyrb-mp
+    provides a second chromosomal anchor. P1
     adhesin (4884bp) is kept as two ~1221bp segments (p1a/p1c) for
     cytadherence reporting - the original single full-length P1 marker
     required the entire gene on one contig and missed 29/100 draft

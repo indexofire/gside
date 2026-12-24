@@ -86,7 +86,7 @@ the arbitrated winner in `species` and expose the competing labels in
 | `-t`, `--threads N` | option | `4` | Threads per tool invocation; marker/ani/mash auto-use 8 single / 2 batch; gtdbtk auto-uses 4 |
 | `-n`, `--no-header` | option | off | Suppress the header row (tsv/csv/md) |
 | `-a`, `--auto-setup` | option | off | Install a missing database layer, then retry that method once |
-| `--gtdbtk-ncbi-metadata PATH` | option | — | GTDB `bac120_metadata.tsv.gz` (or `ar53_*`) for GTDB-Tk's `gtdb_to_ncbi_majority_vote`; adds `ncbi_classification`/`ncbi_species` to the gtdbtk result |
+| `--gtdbtk-ncbi-metadata PATH` | option | — | GTDB `bac120_metadata.tsv.gz` (or `ar53_*`) for GTDB-Tk's optional `gtdb_to_ncbi_majority_vote` full NCBI lineage; species labels are already GTDB→NCBI converted, and this adds `ncbi_classification`/`ncbi_species` |
 
 With more than one sample on a TTY, a progress bar is drawn on stderr. Streamed
 rows are handed to that bar: it is suspended for each write and redrawn
@@ -121,22 +121,21 @@ help (the same as `gside db -h`) and exits 0.
 
 | Subcommand | Purpose |
 |---|---|
-| `status` | Readiness of every database `-d` can select, per layer |
-| `list` | The same layer → database view, plus installable layer metadata in JSON |
+| `list` | The layer → database view, plus installable layer metadata in JSON |
 | `setup` | Install or update one layer (the default databases) |
 | `add` | Validate and import a custom database directory |
 | `check` | Check a database layout (marker by default; `-t` selects a layer) |
 | `index` | Build an auxiliary index (sourmash rocksdb) |
 
-`status` and `list` accept `-f/--format table|tsv|csv|json` (default `table`);
+`list` accepts `-f/--format table|tsv|csv|json` (default `table`);
 `setup`/`add` accept `-f/--format text|json` (default `text`); `check` accepts
 `-f/--format table|json` (default `table`). Human output uses bordered Rich
 tables; use `json`/`tsv`/`csv` for scripts.
 
-### status
+### list
 
 ```bash
-gside db status
+gside db list
 # ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
 # │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
 # ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
@@ -144,14 +143,7 @@ gside db status
 # │ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default│
 # └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
-gside db status -f json    # {modes: {layer: [{name, default, ready, path}]}, layers: {...}}
-gside db status -f csv     # MODE,DATABASE,READY,INPUTS,PATH
-```
-
-### list
-
-```bash
-gside db list              # bordered layer→database table (the -d view)
+gside db list -f json      # {modes: {layer: [{name, default, ready, path}]}, layers: {...}}
 gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 ```
 
@@ -159,7 +151,7 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `-t`, `--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
+| `-d`, `--db` | `ani` | `[LAYER:]default` or a layer: `marker|ani|mash|sourmash|gtdbtk|all` (`marker:cpin` materializes the bundled marker seed) |
 | `-s`, `--source` | — | Copy an existing local database directory (gtdbtk registers a symlink) |
 | `-F`, `--index-format` | `zip` | Sourmash storage: `zip` (signature zip) or `rocksdb` (build the fast index) |
 | `-f`, `--format` | `text` | `text` / `json` (json routes progress to stderr) |
@@ -342,11 +334,6 @@ Tools: `species`, `db_status`, `db_list`, `db_setup`. Each mirrors its
 CLI twin and returns the same JSON text; failures become `isError` envelopes
 instead of crashing the server.
 
-## gside species (compatibility alias)
-
-`gside species` remains as a hidden compatibility alias for `scan`.
-New scripts should use `scan`.
-
 ## Environment variables
 
 | Variable | Used by | Meaning |
@@ -371,11 +358,14 @@ New scripts should use `scan`.
 | `validate` | 1 | `partial` or `error` (a tool/database is missing) |
 | `db setup` | 0 / 1 | 1 only when a result message starts with `ERROR` |
 | `db add` / `db check` | 0 / 1 | 1 when validation or import fails |
-| `db status` / `db list` / `--version` | 0 | Informational |
+| `db list` / `--version` | 0 | Informational |
 
 ## Upgrading from 0.1.4
 
-- `gside species` still works as a hidden alias for `scan`.
+- Legacy CLI names were removed: `gside species` → `gside scan`, `gside db
+  status` → `gside db list`, and `gside db setup -t/--tier` → `gside db setup
+  -d`. The legacy mode spellings `panel` and `mash_refseq` were removed in
+  favor of `ani` and `mash`.
 - Species labels are now canonical `Genus_species` (`verdict.species`,
   `methods.<mode>.species`); the display form moved to
   `verdict.display_name`, strain detail to `verdict.strain`. The verdict also

@@ -537,20 +537,20 @@ markers detected". Pathogenic bioserotypes additionally show ail/yada.
 
 | Gene | Role | Biology |
 |---|---|---|
-| `hpd` | Species marker | Hemoglobin-binding protein D. Specific to H. influenzae; H. parainfluenzae/haemolyticus/pittmaniae lack full-length homologs. |
+| `hpd` | Species marker | Hemoglobin-binding protein D. Specific to H. influenzae; P. parainfluenzae/H. haemolyticus/H. pittmaniae lack full-length homologs. |
 
-### Haemophilus parainfluenzae
+### Parahaemophilus parainfluenzae
 
 | Gene | Role | Biology |
 |---|---|---|
-| `ribf-hpi` | Species anchor (required) | GTP cyclohydrolase II (riboflavin biosynthesis). 98.6% in confirmed strain; max 83.4% in near relatives. H. parainfluenzae is commonly misidentified as H. influenzae in clinical labs. |
+| `ribf-hpi` | Species anchor (required) | GTP cyclohydrolase II (riboflavin biosynthesis). 98.6% in confirmed strain; max 83.4% in near relatives. P. parainfluenzae (formerly H. parainfluenzae) is commonly misidentified as H. influenzae in clinical labs. |
 | `sera-hpi` | Second marker | Phosphoglycerate dehydrogenase. |
 
-### Mycoplasma pneumoniae
+### Mycoplasmoides pneumoniae
 
 | Gene | Role | Biology |
 |---|---|---|
-| `tuf-mp` | Species anchor (required) | Elongation factor Tu, 1185bp. 100% conserved across 30 diverse strains; zero homology in M. genitalium/hominis. |
+| `tuf-mp` | Species anchor (required) | Elongation factor Tu, 1185bp. 100% conserved across 30 diverse strains; zero homology in M. genitalium/Metamycoplasma hominis. |
 | `gyrb-mp` | Second chromosomal marker | DNA topoisomerase B. |
 | `p1a`/`p1c` | Cytadherence reporting (2 of 4 quarters) | P1 adhesin (4884bp), split in quarters. The full gene requires 0.6% of the entire 810kb genome on one contig; quarters survive fragmentation. Virulence gene, not a species anchor. |
 

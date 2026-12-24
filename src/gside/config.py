@@ -21,7 +21,7 @@ DATA_DIR = Path(os.environ.get("GSIDE_DATA_DIR", _default_data_dir(PACKAGE_ROOT,
 
 
 class DbRootSource(StrEnum):
-    """Where the reference-database root came from (`db status` reports it)."""
+    """Where the reference-database root came from (reported by MCP `db_status`)."""
 
     ENV = "env"
     XDG = "xdg"

@@ -39,7 +39,7 @@ control_genes:
   - gyrb-no
   Brucella:
   - rpob-brucella
-  Borrelia_burgdorferi:
+  Borreliella_burgdorferi:
   - rpob-borrelia_burgdorferi
   Burkholderia_mallei:
   - rpob-burkholderia_mallei

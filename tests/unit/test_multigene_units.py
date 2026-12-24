@@ -705,6 +705,18 @@ def _bundled_marker_genes() -> set[str]:
 
 
 class TestMarkerMetadata:
+    def test_default_rules_use_current_ncbi_species_names(self):
+        labels = {rule["species"] for rule in _load_rules()}
+        assert "Mycoplasmoides_pneumoniae" in labels
+        assert "Parahaemophilus_parainfluenzae" in labels
+        assert "Mycoplasma_pneumoniae" not in labels
+        assert "Haemophilus_parainfluenzae" not in labels
+
+    def test_default_metadata_recommendations_follow_renamed_rules(self):
+        recommendations = mg._load_metadata().get("control_gene_recommendations", {})
+        assert "Mycoplasmoides_pneumoniae" in recommendations
+        assert "Mycoplasma_pneumoniae" not in recommendations
+
     def test_control_genes_exist_in_markers_fasta(self):
         controls, _defaults = mg._control_config()
         assert controls, "bundled db must ship control genes"
@@ -910,7 +922,7 @@ class TestCpinRuleDesign:
         _db, rules = self._cpin_rules()
         expected = {
             "Brucella",
-            "Borrelia_burgdorferi",
+            "Borreliella_burgdorferi",
             "Yersinia_pseudotuberculosis",
             "Bartonella",
             "Aeromonas_hydrophila",
@@ -1051,7 +1063,7 @@ class TestCpinRuleDesign:
         _db, rules = self._cpin_rules()
         cpin_species = {
             "Brucella",
-            "Borrelia_burgdorferi",
+            "Borreliella_burgdorferi",
             "Yersinia_pseudotuberculosis",
             "Bartonella",
             "Aeromonas_hydrophila",
@@ -1123,7 +1135,7 @@ class TestCpinRuleDesign:
         }
         bacterial = {
             "Brucella",
-            "Borrelia_burgdorferi",
+            "Borreliella_burgdorferi",
             "Yersinia_pseudotuberculosis",
             "Bartonella",
             "Aeromonas_hydrophila",

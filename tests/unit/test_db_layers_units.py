@@ -101,11 +101,17 @@ class TestSetupUsesLayerNames:
         assert "marker" in results
         assert (root / "D1_marker" / "default" / "marker_rules.yaml").is_file()
 
-    def test_ani_alias_normalizes(self, root: Path):
+    def test_ani_ready(self, root: Path, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(db, "_install_panel", lambda dst: "downloaded!")
         (root / "D2_ani" / "default" / "panel.sketch").mkdir(parents=True)
         (root / "D2_ani" / "default" / "panel.sketch" / "sketches.db").write_bytes(b"x")
         assert db.db_setup("ani") == {"ani": "already ready"}
-        assert db.db_setup("panel") == {"ani": "already ready"}
+
+    @pytest.mark.parametrize("name", ["panel", "mash_refseq"])
+    def test_legacy_layer_names_rejected(self, root: Path, monkeypatch, name: str):
+        monkeypatch.setattr(db, "_install_panel", lambda dst: "downloaded!")
+        with pytest.raises(ValueError, match="unknown layer"):
+            db.db_setup(name)
 
     def test_gtdbtk_links_explicit_source(self, root: Path, tmp_path: Path):
         source = _gtdb_data(tmp_path)

@@ -140,6 +140,23 @@ class TestConfidence:
         assert (r["species"], r["confidence"]) == ("Unknown", "low")
         assert r["ani"] is None
 
+    def test_reports_ncbi_species_names(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            sm, "_gather_and_tax", lambda c, b: _partition(("s__Sarcina perfringens", 0.95, 99.0))
+        )
+        r = identify_by_sourmash("q.fna", db_dir=tmp_path).result
+        assert r["species"] == "Clostridium_perfringens"
+        assert r["species_raw"] == "s__Sarcina perfringens"
+        assert r["gather_partition"][0]["species"] == "Clostridium_perfringens"
+
+    def test_converts_burkholderia_mallei_to_ncbi_species(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            sm, "_gather_and_tax", lambda c, b: _partition(("s__Burkholderia mallei", 0.95, 99.0))
+        )
+        r = identify_by_sourmash("q.fna", db_dir=tmp_path).result
+        assert r["species"] == "Burkholderia_pseudomallei"
+        assert r["species_raw"] == "s__Burkholderia mallei"
+
 
 class TestGatherAndTax:
     def test_gather_rows_are_mapped_to_taxa(self, tmp_path, monkeypatch):

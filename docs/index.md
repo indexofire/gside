@@ -68,12 +68,11 @@ gside -V
 gside scan contigs.fna -m all --auto-setup
 gmeta run reads_R1.fq reads_R2.fq --samples manifest.tsv -m kraken2
 gside validate contigs.fna -o qc/
-gside db status
 gside db list
 ```
 
-`gside db status` and `gside db list` render bordered Rich tables in a terminal.
-Use `-f json`, `-f tsv`, or `-f csv` when another program will read them.
+`gside db list` renders bordered Rich tables in a terminal. Use `-f json`,
+`-f tsv`, or `-f csv` when another program will read them.
 
 ## Design principles
 

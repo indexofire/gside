@@ -59,11 +59,10 @@ gside -V
 gside scan contigs.fna -m all --auto-setup
 gmeta run reads_R1.fq reads_R2.fq --samples manifest.tsv -m kraken2
 gside validate contigs.fna -o qc/
-gside db status
 gside db list
 ```
 
-`gside db status` 和 `gside db list` 在终端中输出带边框的 Rich 表格；供程序读取时使用 `-f json`、`-f tsv` 或 `-f csv`。
+`gside db list` 在终端中输出带边框的 Rich 表格；供程序读取时使用 `-f json`、`-f tsv` 或 `-f csv`。
 
 ## 设计原则
 

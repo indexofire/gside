@@ -12,6 +12,10 @@ bundled **marker** layer) and is materialized into the runtime database root
 gside is a species-identification engine: every reference is anchored to a
 verifiable NCBI/RefSeq accession and was validated by blast against its
 reference genome and, where available, a 100-genome real-world panel.
+The bundled `default` species labels follow current NCBI taxon names (for
+example `Mycoplasmoides_pneumoniae` and `Parahaemophilus_parainfluenzae`; the
+`cpin` extension intentionally retains its identification-network/reporting
+labels).
 Sub-species typing is gspec's job — the V. cholerae O1/O139 serogroup database
 lives there (`gspec screen --db vc_serogroup`). Shigella follows the same rule:
 gside reports the **genus** `Shigella` only (uidA+ipaH, lacY-negative) and adds
@@ -97,7 +101,7 @@ against ANI methods.
 | `glgb-bp` | primary | NZ_AP028077.1:1548836-1551052 GlgB 1,4-alpha-glucan branching enzyme (species anchor); 99.6-100% identity in 100 clinical B. pseudomallei genomes; nearest cross B. thailandensis 73.3%, B. cepacia 82.5% |
 | `glk-ye` | primary | NC_008800.1:412574-413737 glycerate kinase, chromosomal species anchor [Yersinia enterocolitica 8081] |
 | `gyrb-cf` | primary | GCF_011064845.1:G4551_RS00020 ref locus |
-| `gyrb-mp` | primary | NZ_LR214945.1:810714-812666 DNA topoisomerase subunit B, second chromosomal marker [Mycoplasma pneumoniae NCTC10119] |
+| `gyrb-mp` | primary | NZ_LR214945.1:810714-812666 DNA topoisomerase subunit B, second chromosomal marker [Mycoplasmoides pneumoniae NCTC10119] |
 | `gyrb-ps` | primary | AB015801.1 DNA gyrase subunit B [Plesiomonas shigelloides] |
 | `hipo` | primary | GCF_000009085.1 hipo [Campylobacter jejuni] |
 | `hly` | primary | M24199.1 listeriolysin O hly [Listeria monocytogenes] |
@@ -121,8 +125,8 @@ against ANI methods.
 | `ompa-cps` | primary | PZ860298.1 major outer membrane protein ompA [Chlamydia psittaci] |
 | `ompw` | primary | X51948.1 outer membrane protein W [Vibrio cholerae] |
 | `oxa51` | primary | MZ351777.1 beta-lactamase blaOXA-51 [Acinetobacter baumannii] |
-| `p1a` | primary | U00089.2:180858-185741[p1a] P1 adhesin quarter 1/4 (fragmentation-resistant split) [Mycoplasma pneumoniae] |
-| `p1c` | primary | U00089.2:180858-185741[p1c] P1 adhesin quarter 3/4 (fragmentation-resistant split) [Mycoplasma pneumoniae] |
+| `p1a` | primary | U00089.2:180858-185741[p1a] P1 adhesin quarter 1/4 (fragmentation-resistant split) [Mycoplasmoides pneumoniae] |
+| `p1c` | primary | U00089.2:180858-185741[p1c] P1 adhesin quarter 3/4 (fragmentation-resistant split) [Mycoplasmoides pneumoniae] |
 | `paga` | primary | NC_007322.2:143779-146073 protective antigen pagA on pXO1 [Bacillus anthracis Ames Ancestor] |
 | `pora` | primary | M21289.1 porin protein A porA [Neisseria gonorrhoeae] |
 | `porb1b` | primary | NZ_KI391931.1:186504-187487 trimeric porin PorB.IB porB1b allele family [Neisseria gonorrhoeae FA19] |
@@ -131,7 +135,7 @@ against ANI methods.
 | `rfbi` | primary | NC_004337.2:2110581-2110955 glycosyl translocase rfbI [Shigella flexneri] |
 | `rfc` | primary | NC_004337.2:2110959-2112107 O-antigen polymerase rfc [Shigella flexneri] |
 | `rfpb` | primary | CP000640.1:2979-4112 glycosyltransferase rfpB [Shigella dysenteriae] |
-| `ribf-hpi` | primary | NZ_CP065991.1:1099665-1100312 GTP cyclohydrolase II RibF, chromosomal species anchor [Haemophilus parainfluenzae FDAARGOS_1000] |
+| `ribf-hpi` | primary | NZ_CP065991.1:1099665-1100312 GTP cyclohydrolase II RibF, chromosomal species anchor [Parahaemophilus parainfluenzae FDAARGOS_1000] |
 | `rpob-cs` | primary | MW380341.1 RNA polymerase beta rpoB [Cronobacter sakazakii] |
 | `sb11_wzx` | primary | ShigaTyper ShigellaRef5 Sb11_wzx [Shigella boydii] |
 | `sb11_wzy` | primary | ShigaTyper ShigellaRef5 Sb11_wzy [Shigella boydii] |
@@ -197,7 +201,7 @@ against ANI methods.
 | `sdprov_wzy` | primary | ShigaTyper ShigellaRef5 SdProv_wzy [Shigella dysenteriae] |
 | `sdprove_wzx` | primary | ShigaTyper ShigellaRef5 SdProvE_wzx [Shigella dysenteriae] |
 | `sdprove_wzy` | primary | ShigaTyper ShigellaRef5 SdProvE_wzy [Shigella dysenteriae] |
-| `sera-hpi` | primary | NZ_CP065991.1:1996188-1997420 phosphoglycerate dehydrogenase SerA, second chromosomal marker [Haemophilus parainfluenzae FDAARGOS_1000] |
+| `sera-hpi` | primary | NZ_CP065991.1:1996188-1997420 phosphoglycerate dehydrogenase SerA, second chromosomal marker [Parahaemophilus parainfluenzae FDAARGOS_1000] |
 | `sonnei_psuk` | primary | GCF_002950395.1:595851-596792 pseudouridine kinase [Shigella sonnei] |
 | `speb` | primary | GCF_000006785.1 speb [Streptococcus pyogenes] |
 | `spi-yp` | primary | NC_003143.1:1900484-1901470 sugar phosphate isomerase/epimerase, chromosomal species anchor [Yersinia pestis CO92] |
@@ -207,7 +211,7 @@ against ANI methods.
 | `tox` | primary | KX703000.1 diphtheria toxin tox [Corynebacterium diphtheriae] |
 | `toxrf` | primary | OR123876.1 transmembrane regulatory protein toxR [Vibrio fluvialis] |
 | `tpp47` | primary | AE000520.1:622266-623570 47 kDa membrane lipoprotein tpp47 [Treponema pallidum] |
-| `tuf-mp` | primary | NZ_LR214945.1:25477-26661 elongation factor Tu, chromosomal species anchor [Mycoplasma pneumoniae NCTC10119] |
+| `tuf-mp` | primary | NZ_LR214945.1:25477-26661 elongation factor Tu, chromosomal species anchor [Mycoplasmoides pneumoniae NCTC10119] |
 | `uida` | primary | NC_000913.3:1694260-1696071 beta-D-glucuronidase uidA [Escherichia coli] |
 | `urea` | primary | M60398.1 urease subunit alpha [Helicobacter pylori] |
 | `vvha` | primary | PQ308339.1 hemolysin vvhA [Vibrio vulnificus] |
@@ -215,7 +219,7 @@ against ANI methods.
 | `zadh` | primary | NC_015761.1:1659167-1660180 zinc-dependent alcohol dehydrogenase [Salmonella bongori NCTC 12419] |
 | `adk` | confirm | CP009981.1:4359650-4360300 adenylate kinase adk, Bacillus cereus group common marker [Bacillus anthracis Ames BA1004] |
 | `capb` | confirm | NC_007323.3:55599-56993 capsule biosynthesis capB on pXO2 [Bacillus anthracis Ames Ancestor] |
-| `cards` | confirm | AF390408.1 CARDS toxin [Mycoplasma pneumoniae] |
+| `cards` | confirm | AF390408.1 CARDS toxin [Mycoplasmoides pneumoniae] |
 | `cdsa-citrobacter` | confirm | GCF_033726075.1:U4W25_RS05535 Citrobacter cdsA phosphatidate cytidylyltransferase (858bp); covers C. amalonaticus/farmeri at 95-100%, Enterobacteriaceae max 68-86% |
 | `dota` | confirm | MW092166.1 dotA [Legionella pneumophila] |
 | `fema` | confirm | X17688.1 methicillin resistance femA [Staphylococcus aureus] |
@@ -340,7 +344,7 @@ against ANI methods.
 | *Salmonella enterica* | `inva`, `ssav`, `ssec` | 2 | 90% | require `inva`; exclude `asst`, `zadh`; priority over *Salmonella* |
 | *Salmonella* | `inva` | 1 | 90% | — |
 | *Vibrio parahaemolyticus* | `tlh` | 1 | 90% | — |
-| *Haemophilus parainfluenzae* | `ribf-hpi`, `sera-hpi` | 1 | 90% | require `ribf-hpi` |
+| *Parahaemophilus parainfluenzae* | `ribf-hpi`, `sera-hpi` | 1 | 90% | require `ribf-hpi` |
 | *Listeria monocytogenes* | `hly` | 1 | 90% | — |
 | *Vibrio cholerae* | `ompw` | 1 | 85% | — |
 | *Vibrio vulnificus* | `vvha` | 1 | 90% | — |
@@ -358,7 +362,7 @@ against ANI methods.
 | *Clostridioides difficile* | `muri-cdf`, `isph-cdf`, `tcda`, `tcdb` | 1 | 90% | require `muri-cdf` |
 | *Cronobacter sakazakii* | `rpob-cs` | 1 | 95% | exclude `speb` |
 | *Legionella pneumophila* | `mip` | 1 | 90% | — |
-| *Mycoplasma pneumoniae* | `tuf-mp`, `gyrb-mp`, `p1a`, `p1c` | 1 | 90% | require `tuf-mp` |
+| *Mycoplasmoides pneumoniae* | `tuf-mp`, `gyrb-mp`, `p1a`, `p1c` | 1 | 90% | require `tuf-mp` |
 | *Helicobacter pylori* | `urea`, `urec` | 1 | 90% | — |
 | *Bordetella pertussis* | `cupin-bp`, `ptxs1`, `tcfa5`, `tcfa3` | 2 | 90% | require `cupin-bp` |
 | *Corynebacterium diphtheriae* | `rela-cd`, `mena-cd`, `tox` | 1 | 90% | require `rela-cd` |
@@ -394,7 +398,7 @@ overrides in `default` are 50% for *Shigella dysenteriae*/*S. boydii* and
 | Pathogen / group | Rule genes | Min hits | Min identity | Min coverage | Constraints |
 |---|---|---|---|---|---|
 | *Brucella* | `bp26`, `omp25` | 2 | 93% | — | — |
-| *Borrelia burgdorferi* | `flab`, `ospa` | 2 | 93% | — | — |
+| *Borreliella burgdorferi* | `flab`, `ospa` | 2 | 93% | — | — |
 | *Yersinia pseudotuberculosis* | `inv-yptb`, `virf` | 2 | 94% | — | exclude `pla` |
 | *Bartonella* | `glta-bartonella`, `rpob-bh` | 2 | 85% | — | — |
 | *Rickettsiaceae* | `glta-rickettsia`, `ompb`, `16s-rickettsiaceae` | 1 | 90% | 55% | — |

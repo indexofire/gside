@@ -59,8 +59,7 @@ print(ani.to_dict()["result"]["species"])
 print(ani.to_dict()["result"]["top_hits"][:3])
 ```
 
-`mode` must be `"ani"` or `"mash"` (legacy `"panel"` / `"mash_refseq"`
-spellings still normalize). The return value is an
+`mode` must be `"ani"` or `"mash"`. The return value is an
 `AniIdResult`; its `result` contains `species`, `confidence`, and `top_hits`
 with ANI/identity and aligned fraction.
 
@@ -79,13 +78,15 @@ ncbi = identify_by_gtdbtk(
 ).to_dict()
 ```
 
-`identify_by_sourmash` performs a GTDB gather and returns `SourmashIdResult`.
-`identify_by_gtdbtk` returns `GtdbkResult` and uses `D5_gtdbtk/default` when
-registered, else `GTDBTK_DATA_PATH`. Species strings are canonicalized to
-`Genus_species`; see [modes](modes.md#name-normalization-and-ncbi-vs-gtdb) for
-how NCBI/GTDB naming differences are handled. `ncbi_metadata=` runs the bundled
-`gtdb_to_ncbi_majority_vote` utility and adds `ncbi_classification` /
-`ncbi_species` without replacing the GTDB call.
+`identify_by_sourmash` performs a GTDB gather and returns `SourmashIdResult`;
+GTDB species labels are converted to the NCBI taxon naming baseline (raw GTDB
+provenance remains in `species_raw`). `identify_by_gtdbtk` returns
+`GtdbkResult` and uses `D5_gtdbtk/default` when registered, else
+`GTDBTK_DATA_PATH`; its species result is likewise converted to NCBI naming,
+while `classification` keeps the raw GTDB lineage. See
+[modes](modes.md#name-normalization-and-ncbi-basis) for the conversion rules.
+Passing `ncbi_metadata=` runs GTDB-Tk's bundled `gtdb_to_ncbi_majority_vote`
+and adds the full `ncbi_classification` / `ncbi_species` fields.
 
 ## Reads
 

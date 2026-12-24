@@ -14,6 +14,11 @@ first two tokens, so every tier must emit ``Genus_species``:
 
 Strain / accession detail lives in a separate ``strain`` field; it is never
 glued into ``species`` (a dot in the label breaks bacmap's matcher).
+
+NCBI taxon naming is the common baseline: known GTDB→NCBI synonyms are
+converted by :mod:`gside.analysis.taxonomy_names` before this module's
+canonicalization, and a small current-NCBI rename table maps historical names
+(e.g. ``Haemophilus_parainfluenzae`` → ``Parahaemophilus_parainfluenzae``).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ _TOKEN_RE = re.compile(r"[^._\s/]+")
 # sourmash names look like "GCF_001457695.1 Campylobacter jejuni".
 _ACCESSION_PREFIX_RE = re.compile(r"^GC[AF]_\d+(?:\.\d+)?\s+")
 _BARE_ACCESSION_RE = re.compile(r"GC[AF]_\d+(?:\.\d+)?")
+_CANDIDATUS_PREFIX_RE = re.compile(r"^candidatus(?:\s+|_|$)", re.IGNORECASE)
 
 # Empty / placeholder verdicts belong to no species.
 _PLACEHOLDERS = frozenset(
@@ -52,6 +58,15 @@ _NON_SPECIES_TOKENS = frozenset({"sp", "spp", "species", "bacterium", "unculture
 _NON_SPECIES_RE = re.compile(r"sp\d+")
 # GTDB disambiguation suffixes: "Campylobacter_D jejuni", "Vibrio_A cholerae".
 _GTDB_SUFFIX_RE = re.compile(r"[A-Z]")
+
+# Current NCBI scientific-name renames applied wherever a canonical label is
+# produced (legacy snapshots/databases and GTDB crosswalk targets). Keys and
+# values are canonical ``Genus_species`` labels.
+_CURRENT_NCBI_ALIASES = {
+    "Mycoplasma_pneumoniae": "Mycoplasmoides_pneumoniae",
+    "Haemophilus_parainfluenzae": "Parahaemophilus_parainfluenzae",
+    "Borrelia_burgdorferi": "Borreliella_burgdorferi",
+}
 
 
 @dataclass(frozen=True)
@@ -89,6 +104,8 @@ def parse_species_name(raw: str) -> SpeciesName:
             return _UNKNOWN_NAME
         text = lineage_species
     text = _strip_rank(_ACCESSION_PREFIX_RE.sub("", text))
+    text = text.replace("[", "").replace("]", "")
+    text = _CANDIDATUS_PREFIX_RE.sub("", text)
     if text.lower() in _PLACEHOLDERS or _BARE_ACCESSION_RE.fullmatch(text):
         return _UNKNOWN_NAME
 
@@ -109,9 +126,11 @@ def parse_species_name(raw: str) -> SpeciesName:
         return _UNKNOWN_NAME
 
     strain = text[matches[keep[2]].start() :].strip(" ._/-") if len(keep) > 2 else ""
+    label = "_".join(kept[:2])
+    label = _CURRENT_NCBI_ALIASES.get(label, label)
     return SpeciesName(
-        label="_".join(kept[:2]),
-        display=" ".join(kept[:2]),
+        label=label,
+        display=label.replace("_", " "),
         strain=strain,
     )
 

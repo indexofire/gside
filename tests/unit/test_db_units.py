@@ -22,7 +22,6 @@ from gside.db import (
     _try_download_panel_release,
     db_setup,
     db_status,
-    run_db_command,
 )
 
 
@@ -243,26 +242,6 @@ class TestBuildFromManifest:
         assert _build_panel_from_manifest(tmp_path / "dst").startswith("ERROR: skani not found")
 
 
-class TestRunDbCommand:
-    def test_status_and_list(self, root, capsys):
-        assert run_db_command(["status"]) == 0
-        assert run_db_command(["list"]) == 0
-        assert "D3_mash" in capsys.readouterr().out
-
-    def test_unknown_subcommand(self):
-        assert run_db_command(["wat"]) == 1
-
-    def test_setup_error_propagates_exit_1(self, monkeypatch):
-        monkeypatch.setattr(
-            db, "db_setup", lambda tier, source="", index_format="zip": {"x": "ERROR: boom"}
-        )
-        assert run_db_command(["setup", "panel"]) == 1
-
-    def test_setup_ok(self, root):
-        _touch(root / "D2_ani" / "default" / "panel.sketch" / "sketches.db")
-        assert run_db_command(["setup", "panel"]) == 0
-
-
 class TestSourmashTier:
     def test_already_ready(self, root):
         _touch(root / "D4_sourmash" / "default" / "gtdb-reps-k31.zip")
@@ -331,30 +310,6 @@ class TestSetupDownloadPaths:
     def test_sourmash_download_path(self, root, monkeypatch):
         monkeypatch.setattr(db, "_download_sourmash_farm", lambda dst: "dl!")
         assert db_setup("sourmash")["sourmash"] == "dl!"
-
-
-class TestRunSetupArgs:
-    def test_tier_and_source(self, monkeypatch):
-        seen = {}
-        monkeypatch.setattr(
-            db,
-            "db_setup",
-            lambda tier, source="", index_format="zip": seen.update(tier=tier, source=source) or {},
-        )
-        assert run_db_command(["setup", "--tier", "mash", "--source", "/s"]) == 0
-        assert seen == {"tier": "mash", "source": "/s"}
-
-    def test_bare_setup_defaults_ani(self, monkeypatch):
-        seen = {}
-        monkeypatch.setattr(
-            db, "db_setup", lambda tier, source="", index_format="zip": seen.update(tier=tier) or {}
-        )
-        assert run_db_command(["setup"]) == 0
-        assert seen == {"tier": "ani"}
-
-    def test_unknown_args_skipped(self, monkeypatch):
-        monkeypatch.setattr(db, "db_setup", lambda tier, source="", index_format="zip": {})
-        assert run_db_command(["setup", "--bogus", "x", "--tier"]) == 0
 
 
 class TestSetupSourcePaths:
@@ -797,10 +752,11 @@ class TestFormatDatabases:
 
 
 class TestFormatStatus:
-    def test_table_matches_run_db_command_bytes(self, root, capsys):
-        run_db_command(["status"])
-        expected = capsys.readouterr().out
-        assert db.format_status("table") + "\n" == expected
+    def test_table_has_title_and_root(self, root):
+        text = db.format_status("table")
+        first = text.splitlines()[0]
+        assert first.startswith("Database root:")
+        assert "gside databases" in text
 
     def test_tsv_rows(self, root):
         lines = db.format_status("tsv").splitlines()
@@ -813,15 +769,6 @@ class TestFormatStatus:
         assert set(payload) == {"modes", "layers", "root", "root_source"}
         assert "marker" in payload["modes"]
         assert payload["root"] == str(db.SPECIES_DB_DIR)
-
-    def test_table_prepends_database_root(self, root, capsys):
-        run_db_command(["status"])
-        out = capsys.readouterr().out
-        assert out.splitlines()[0].startswith("Database root:")
-
-    def test_json_matches_cli_table_source(self, root, capsys):
-        run_db_command(["status"])
-        assert "gside databases" in capsys.readouterr().out
 
 
 class TestNamedDatabasesListing:
@@ -1008,19 +955,6 @@ class TestSourmashRocksdb:
         assert db.db_index("sourmash", index_format="rocksdb") == {"sourmash": "built!"}
 
 
-def test_run_db_command_index(monkeypatch):
-    seen = {}
-    monkeypatch.setattr(
-        db,
-        "db_index",
-        lambda tier, index_format, *, force=False: (
-            seen.update(tier=tier, index_format=index_format, force=force) or {"sourmash": "built!"}
-        ),
-    )
-    assert db.run_db_command(["index", "--db", "sourmash", "--force"]) == 0
-    assert seen == {"tier": "sourmash", "index_format": "rocksdb", "force": True}
-
-
 class TestSourmashRocksdbEdges:
     def _zip_db(self, root):
         default = root / "D4_sourmash" / "default"
@@ -1127,30 +1061,6 @@ class TestSourmashRocksdbEdges:
     def test_db_index_rejects_non_sourmash(self):
         with pytest.raises(ValueError, match="supports only"):
             db.db_index("ani", index_format="rocksdb")
-
-
-def test_run_db_command_index_parses_format_and_ignores_unknown(monkeypatch):
-    seen = {}
-    monkeypatch.setattr(
-        db,
-        "db_index",
-        lambda tier, index_format, *, force=False: (
-            seen.update(tier=tier, index_format=index_format, force=force) or {"sourmash": "ok"}
-        ),
-    )
-    assert (
-        db.run_db_command(["index", "--db", "sourmash", "--index-format", "rocksdb", "junk"]) == 0
-    )
-    assert seen == {"tier": "sourmash", "index_format": "rocksdb", "force": False}
-
-
-def test_run_db_command_index_error_exits_one(monkeypatch):
-    monkeypatch.setattr(
-        db,
-        "db_index",
-        lambda tier, index_format, *, force=False: {"sourmash": "ERROR: boom"},
-    )
-    assert db.run_db_command(["index"]) == 1
 
 
 def _marker_input(tmp_path: Path, name: str = "src") -> Path:

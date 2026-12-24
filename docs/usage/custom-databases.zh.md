@@ -55,8 +55,8 @@ gside scan sample.fna -m gtdbtk -d gtdbtk:r232
 
 每个层独占一个目录，数据库放在其**内部**——一个子目录一个库，
 `default` 加任意命名库。目录内名字唯一，因此（层，库名）天然不重复。
-`-d LAYER:` 前缀接受规范层名（`ani:lab`）；旧的 `panel:`/`mash_refseq:`
-写法仍会归一化为 `ani:`/`mash:`。
+`-d LAYER:` 前缀只接受规范层名（`ani:lab`；同样支持 `marker:`、`mash:`、
+`sourmash:`、`gtdbtk:`）。
 
 ### 添加自定义数据库（`db add`）
 
@@ -103,7 +103,7 @@ gside scan -m marker -d default -d cpin sample.fna   # 显式合并
 运行的每个库,循环/缺失目标以 note 方式降级。要严格隔离测试某个扩展库,
 用 `--marker-db` 指向一份去掉 `extends` 键的拷贝。
 
-`gside db list` / `gside db status` 会枚举它们:`-d` 可选的每个数据库都
+`gside db list` 会枚举它们:`-d` 可选的每个数据库都
 以 `MODE / DATABASE` 行出现(JSON 为 `modes`,另附可安装的层元数据)。
 五个层都支持 `-d`,包括 `gtdbtk`(D5 条目是指向外部 GTDB-Tk 数据的
 软链接或 `metadata.yaml` 指针)。
@@ -258,7 +258,7 @@ merged = identify_multigene("sample.fna", marker_db=["my-markers", "other"])
 - 五个层都支持命名数据库：`marker`、`ani`、`mash`、`sourmash`、
   `gtdbtk`（D5 条目指向外部 GTDB-Tk 数据）。
 - `db setup` 只安装官方默认库和随包 marker 种子；自定义库用 `db add` 导入
-  （或手动复制）。`db list` / `db status` 枚举命名库，`db check -t <层>` 校验
+  （或手动复制）。`db list` 枚举命名库，`db check -t <层>` 校验
   各层布局（默认 marker）。
 - 自定义库直接使用其 `markers.fasta` 进行比对。
 - sourmash 库接受 `gtdb-reps-k31.zip` 或 `gtdb-k31.rocksdb/`（另需

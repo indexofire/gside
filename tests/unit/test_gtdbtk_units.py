@@ -301,7 +301,8 @@ class TestNcbiTranslation:
         (data / "taxonomy").mkdir(parents=True)
         (data / "markers").mkdir()
         result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data, ncbi_metadata=metadata)
-        assert result.result["species"] == "Sarcina_perfringens"
+        assert result.result["species"] == "Clostridium_perfringens"
+        assert result.result["species_raw"] == "Sarcina perfringens"
         assert result.result["ncbi_species"] == "Clostridium_perfringens"
         assert result.result["ncbi_classification"].endswith("s__Clostridium perfringens")
 
@@ -326,7 +327,7 @@ class TestNcbiTranslation:
         (data / "taxonomy").mkdir(parents=True)
         (data / "markers").mkdir()
         result = identify_by_gtdbtk(_contigs(tmp_path), db_dir=data, ncbi_metadata=metadata)
-        assert result.result["species"] == "Sarcina_perfringens"
+        assert result.result["species"] == "Clostridium_perfringens"
         assert "translator failed" in result.result["ncbi_error"]
         assert "ncbi_species" not in result.result
 

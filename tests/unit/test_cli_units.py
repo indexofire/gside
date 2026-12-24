@@ -214,8 +214,8 @@ class TestDbCommands:
 
         self._db(tmp_path, monkeypatch)
         result = CliRunner().invoke(main, ["db", "status"])
-        assert result.exit_code == 0
-        assert "D1_marker" in result.output
+        assert result.exit_code == 2
+        assert "No such command" in result.output
 
     def test_list(self, tmp_path, monkeypatch, capsys):
         from click.testing import CliRunner
@@ -248,11 +248,11 @@ class TestDbCommands:
         # 会让就绪探测失败并走进真实网络下载路径——测试必须无网络）
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch").mkdir(parents=True)
         (tmp_path / "db" / "D2_ani" / "default" / "panel.sketch" / "sketches.db").write_bytes(b"x")
-        assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 0
+        assert CliRunner().invoke(main, ["db", "setup", "-d", "ani"]).exit_code == 0
         monkeypatch.setattr(
             dbmod, "db_setup", lambda tier, source="", index_format="zip": {"x": "ERROR: boom"}
         )
-        assert CliRunner().invoke(main, ["db", "setup", "--tier", "ani"]).exit_code == 1
+        assert CliRunner().invoke(main, ["db", "setup", "-d", "ani"]).exit_code == 1
 
 
 class TestIdentifyModes:
@@ -309,7 +309,7 @@ class TestCommandsEndToEnd:
         import gside.cli as climod
 
         monkeypatch.setattr(climod, "_run_species", lambda *a, **k: 0)
-        assert CliRunner().invoke(main, ["species", "x.fna"]).exit_code == 0
+        assert CliRunner().invoke(main, ["scan", "x.fna"]).exit_code == 0
 
     def test_validate_command(self, monkeypatch, tmp_path):
         from click.testing import CliRunner
@@ -339,11 +339,11 @@ class TestSpeciesShortFlags:
         seen = []
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.append(a) or 0)
         short = CliRunner().invoke(
-            main, ["species", "-m", "marker", "-f", "tsv", "-D", "/db", "x.fna"]
+            main, ["scan", "-m", "marker", "-f", "tsv", "-D", "/db", "x.fna"]
         )
         long = CliRunner().invoke(
             main,
-            ["species", "--mode", "marker", "--format", "tsv", "--db-dir", "/db", "x.fna"],
+            ["scan", "--mode", "marker", "--format", "tsv", "--db-dir", "/db", "x.fna"],
         )
         assert short.exit_code == 0
         assert long.exit_code == 0
@@ -357,7 +357,7 @@ class TestSpeciesOutputOption:
 
         monkeypatch.setattr(cli, "_identify_one", _identify_stub)
         out = tmp_path / "out.json"
-        result = CliRunner().invoke(main, ["species", "--output", str(out), "a.fna"])
+        result = CliRunner().invoke(main, ["scan", "--output", str(out), "a.fna"])
         assert result.exit_code == 0
         assert json.loads(out.read_text())["contigs"] == "a.fna"
         assert result.stdout == ""
@@ -369,7 +369,7 @@ class TestSpeciesOutputOption:
 
         monkeypatch.setattr(cli, "_identify_one", _identify_stub)
         out = tmp_path / "o.json"
-        result = CliRunner().invoke(main, ["species", "-o", str(out), "a.fna", "b.fna"])
+        result = CliRunner().invoke(main, ["scan", "-o", str(out), "a.fna", "b.fna"])
         assert result.exit_code == 0
         assert [d["contigs"] for d in json.loads(out.read_text())] == ["a.fna", "b.fna"]
         assert "Results written to" in result.stderr
@@ -380,7 +380,7 @@ class TestSpeciesOutputOption:
 
         monkeypatch.setattr(cli, "_identify_one", _identify_stub)
         out = tmp_path / "o.tsv"
-        result = CliRunner().invoke(main, ["species", "-f", "tsv", "-o", str(out), "a.fna"])
+        result = CliRunner().invoke(main, ["scan", "-f", "tsv", "-o", str(out), "a.fna"])
         assert result.exit_code == 0
         assert out.read_text().startswith("contigs\t")
         assert result.stdout == ""
@@ -404,9 +404,9 @@ class TestDbOutputFormats:
         monkeypatch.setattr(dbmod, "BUNDLED_DB_ROOT", tmp_path / "no-bundle")
         return root
 
-    def test_status_tsv_machine_readable(self, tmp_path, monkeypatch):
+    def test_list_tsv_machine_readable(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
-        result = CliRunner().invoke(main, ["db", "status", "--format", "tsv"])
+        result = CliRunner().invoke(main, ["db", "list", "--format", "tsv"])
         assert result.exit_code == 0
         lines = result.output.splitlines()
         assert lines[0] == "MODE\tDATABASE\tREADY\tINPUTS\tPATH"
@@ -415,28 +415,28 @@ class TestDbOutputFormats:
         assert "ani\tdefault\tmissing\tFASTA" in result.output
         assert "✅" not in result.output
 
-    def test_status_tsv_short_flag(self, tmp_path, monkeypatch):
+    def test_list_tsv_short_flag(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
-        result = CliRunner().invoke(main, ["db", "status", "-f", "tsv"])
+        result = CliRunner().invoke(main, ["db", "list", "-f", "tsv"])
         assert result.exit_code == 0
         assert result.output.splitlines()[0] == "MODE\tDATABASE\tREADY\tINPUTS\tPATH"
 
-    def test_status_json_roundtrip(self, tmp_path, monkeypatch):
+    def test_list_json_roundtrip(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
-        result = CliRunner().invoke(main, ["db", "status", "--format", "json"])
+        result = CliRunner().invoke(main, ["db", "list", "--format", "json"])
         assert result.exit_code == 0
         payload = json.loads(result.output)
-        assert set(payload) == {"modes", "layers", "root", "root_source"}
+        assert set(payload) == {"modes", "layers"}
         assert [d["name"] for d in payload["modes"]["marker"]] == ["default", "food"]
         assert payload["modes"]["marker"][0]["ready"] is True
         assert payload["modes"]["ani"][0]["ready"] is False
         assert payload["layers"]["ani"]["items"] == ["D2_ani"]
 
-    def test_status_table_default_has_borders_and_hint(self, tmp_path, monkeypatch):
+    def test_list_table_default_has_borders_and_hint(self, tmp_path, monkeypatch):
         self._root(tmp_path, monkeypatch)
-        result = CliRunner().invoke(main, ["db", "status"])
+        result = CliRunner().invoke(main, ["db", "list"])
         assert result.exit_code == 0
-        assert "gside databases" in result.output  # status renders the list view
+        assert "gside databases" in result.output
         assert "│ MODE" in result.output
         assert "┌" in result.output and "└" in result.output
         assert "ready" in result.output and "missing" in result.output
@@ -471,6 +471,31 @@ class TestDbSetupShortFlags:
             lambda tier, source="", index_format="zip": seen.update(tier=tier, source=source) or {},
         )
         result = CliRunner().invoke(main, ["db", "setup", "-t", "mash", "-s", str(tmp_path)])
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+
+    def test_legacy_tier_option_is_gone(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        called = []
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", tmp_path / "db")
+        monkeypatch.setattr(dbmod, "db_setup", lambda *a, **k: called.append(1) or {})
+        result = CliRunner().invoke(main, ["db", "setup", "--tier", "ani"])
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+        assert called == []
+
+    def test_db_option_and_source(self, tmp_path, monkeypatch):
+        import gside.db as dbmod
+
+        seen = {}
+        monkeypatch.setattr(dbmod, "SPECIES_DB_DIR", tmp_path / "db")
+        monkeypatch.setattr(
+            dbmod,
+            "db_setup",
+            lambda tier, source="", index_format="zip": seen.update(tier=tier, source=source) or {},
+        )
+        result = CliRunner().invoke(main, ["db", "setup", "-d", "mash", "-s", str(tmp_path)])
         assert result.exit_code == 0
         assert seen == {"tier": "mash", "source": str(tmp_path)}
 
@@ -483,23 +508,23 @@ class TestHelpSurface:
             assert token in result.output
 
     def test_species_help_lists_short_flags(self):
-        result = CliRunner().invoke(main, ["species", "-h"])
+        result = CliRunner().invoke(main, ["scan", "-h"])
         assert result.exit_code == 0
         for token in ("-m, --mode", "-f, --format", "-D, --db-dir", "-o, --output"):
             assert token in result.output
 
-    def test_db_status_and_list_help_show_format(self):
-        for cmd in ("status", "list"):
-            result = CliRunner().invoke(main, ["db", cmd, "-h"])
-            assert result.exit_code == 0
-            assert "-f, --format" in result.output
-            assert "[default: table]" in result.output
+    def test_db_list_help_show_format(self):
+        result = CliRunner().invoke(main, ["db", "list", "-h"])
+        assert result.exit_code == 0
+        assert "-f, --format" in result.output
+        assert "[default: table]" in result.output
 
     def test_db_setup_help_lists_short_flags(self):
         result = CliRunner().invoke(main, ["db", "setup", "-h"])
         assert result.exit_code == 0
-        assert "-t, --tier" in result.output
+        assert "-d, --db" in result.output
         assert "-s, --source" in result.output
+        assert "--tier" not in result.output
 
     def test_validate_inherits_h(self):
         result = CliRunner().invoke(main, ["validate", "-h"])
@@ -740,7 +765,7 @@ class TestSpeciesParallelism:
             return 0
 
         monkeypatch.setattr(cli, "_run_species", fake_run)
-        result = CliRunner().invoke(main, ["species", "-j", "3", "-t", "8", "x.fna"])
+        result = CliRunner().invoke(main, ["scan", "-j", "3", "-t", "8", "x.fna"])
         assert result.exit_code == 0
         assert seen["args"][5:] == (3, 8, False, False)
 
@@ -850,7 +875,7 @@ class TestNoHeaderOption:
     def test_no_header_flag_parses(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(args=a) or 0)
-        result = CliRunner().invoke(main, ["species", "--no-header", "x.fna"])
+        result = CliRunner().invoke(main, ["scan", "--no-header", "x.fna"])
         assert result.exit_code == 0
         assert seen["args"][7] is True
 
@@ -937,8 +962,8 @@ class TestAutoSetup:
     def test_flag_parses_and_defaults_off(self, monkeypatch):
         seen = []
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.append(a) or 0)
-        assert CliRunner().invoke(main, ["species", "--auto-setup", "x.fna"]).exit_code == 0
-        assert CliRunner().invoke(main, ["species", "x.fna"]).exit_code == 0
+        assert CliRunner().invoke(main, ["scan", "--auto-setup", "x.fna"]).exit_code == 0
+        assert CliRunner().invoke(main, ["scan", "x.fna"]).exit_code == 0
         assert seen[0][8] is True
         assert seen[1][8] is False
 
@@ -1074,7 +1099,7 @@ class TestGtdbtkMode:
     def test_cli_accepts_gtdbtk_mode(self, monkeypatch):
         seen = {}
         monkeypatch.setattr(cli, "_run_species", lambda *a, **k: seen.update(mode=a[1]) or 0)
-        result = CliRunner().invoke(main, ["species", "-m", "gtdbtk", "x.fna"])
+        result = CliRunner().invoke(main, ["scan", "-m", "gtdbtk", "x.fna"])
         assert result.exit_code == 0
         assert seen["mode"] == "gtdbtk"
 
@@ -1350,16 +1375,16 @@ class TestCoverageLeftovers:
             dbmod,
             "_TIERS",
             {
-                "panel": {
+                "ani": {
                     "items": ["D2_ani"],
                     "size": "~1GB",
-                    "help_url": "https://example.com/panel",
+                    "help_url": "https://example.com/ani",
                 }
             },
         )
-        fields = _structured_missing_db_fields("(run: gside db setup -d panel)")
+        fields = _structured_missing_db_fields("(run: gside db setup -d ani)")
         assert fields["estimated_size"] == "~1GB"
-        assert fields["help_url"] == "https://example.com/panel"
+        assert fields["help_url"] == "https://example.com/ani"
 
 
 class TestFinalCoverage:
@@ -1387,68 +1412,56 @@ class TestFinalCoverage:
 class TestDbSetupTargetResolution:
     """-d/--db layer vocabulary maps to the same canonical tier names."""
 
-    def test_mode_names_and_aliases_map_to_tiers(self):
+    def test_mode_names_map_to_tiers(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        assert resolve(None, "marker") == "marker"
-        assert resolve(None, "ani") == "ani"
-        assert resolve(None, "mash") == "mash"
-        assert resolve(None, "sourmash") == "sourmash"
-        assert resolve(None, "gtdbtk") == "gtdbtk"
-        assert resolve(None, "all") == "all"
-        assert resolve(None, "ani:default") == "ani"
-        # Legacy spellings retained for downstream adapters still normalize.
-        assert resolve(None, "panel") == "ani"
-        assert resolve(None, "mash_refseq") == "mash"
+        assert resolve("marker") == "marker"
+        assert resolve("ani") == "ani"
+        assert resolve("mash") == "mash"
+        assert resolve("sourmash") == "sourmash"
+        assert resolve("gtdbtk") == "gtdbtk"
+        assert resolve("all") == "all"
+        assert resolve("ani:default") == "ani"
 
-    def test_removed_mini_alias_is_rejected(self):
+    @pytest.mark.parametrize("name", ["mini", "panel", "mash_refseq"])
+    def test_removed_setup_aliases_are_rejected(self, name):
         import click
 
         from gside.cli import _resolve_setup_target as resolve
 
-        assert isinstance(resolve(None, "mini"), click.UsageError)
+        assert isinstance(resolve(name), click.UsageError)
 
-    def test_legacy_tier_flag_and_default(self):
+    def test_default_target(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        assert resolve("sourmash", None) == "sourmash"
-        assert resolve(None, None) == "ani"
-
-    def test_mutually_exclusive_flags(self):
-        import click
-
-        from gside.cli import _resolve_setup_target as resolve
-
-        result = resolve("ani", "marker")
-        assert isinstance(result, click.UsageError)
-        assert "mutually exclusive" in result.message
+        assert resolve(None) == "ani"
 
     def test_bare_default_is_ambiguous(self):
         import click
 
         from gside.cli import _resolve_setup_target as resolve
 
-        result = resolve(None, "default")
+        result = resolve("default")
         assert isinstance(result, click.UsageError)
         assert "ambiguous" in result.message
 
     def test_gtdbtk_is_a_supported_layer(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        assert resolve(None, "gtdbtk") == "gtdbtk"
+        assert resolve("gtdbtk") == "gtdbtk"
 
     def test_bundled_marker_name_normalizes_to_marker(self):
         from gside.cli import _resolve_setup_target as resolve
 
-        assert resolve(None, "marker:cpin") == "marker"
-        assert resolve(None, "marker:default") == "marker"
+        assert resolve("marker:cpin") == "marker"
+        assert resolve("marker:default") == "marker"
 
     def test_unknown_marker_name_is_rejected(self):
         import click
 
         from gside.cli import _resolve_setup_target as resolve
 
-        result = resolve(None, "marker:nope")
+        result = resolve("marker:nope")
         assert isinstance(result, click.UsageError)
 
     def test_cli_short_flag_installs_mode_default(self, monkeypatch):

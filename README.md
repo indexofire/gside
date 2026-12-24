@@ -69,7 +69,7 @@ If tools live outside the active environment, point gside at their directory:
 
 ```bash
 export GSIDE_PIXI_BIN=/path/to/conda/env/bin
-gside db status
+gside db list
 ```
 
 ## Python library
@@ -122,8 +122,7 @@ mash = identify_by_ani("contigs.fna", mode="mash", threads=8)
 print(ani.to_dict()["result"]["species"])
 ```
 
-`mode` is `"ani"` (skani ANI) or `"mash"` (mash distance); legacy
-`"panel"` / `"mash_refseq"` spellings still normalize. Pass `db_dir=` to use
+`mode` is `"ani"` (skani ANI) or `"mash"` (mash distance). Pass `db_dir=` to use
 a non-default database root.
 
 ### Sourmash / GTDB-Tk
@@ -137,7 +136,9 @@ gtdbtk = identify_by_gtdbtk("contigs.fna", threads=8).to_dict()
 
 GTDB-Tk uses `D5_gtdbtk/default` when registered, else a configured
 `GTDBTK_DATA_PATH`. Sourmash uses the GTDB gather database from the
-`sourmash` layer.
+`sourmash` layer. Both GTDB-native layers convert species labels to the
+NCBI taxon-naming baseline (raw GTDB provenance stays in `species_raw`; raw
+GTDB-Tk lineage stays in `classification`).
 
 ### Read screening
 
@@ -240,9 +241,8 @@ L1  marker                  target-gene presence/absence
 Human-readable lists use bordered Rich tables; machine formats are stable.
 
 ```bash
-gside db status
 gside db list
-gside db status -f json
+gside db list -f json
 gside db list -f tsv
 gside db setup -d ani
 ```
@@ -262,7 +262,7 @@ gside db setup -d ani
 
 - `gside scan` emits one JSON document per sample by default; `-f tsv`,
   `-f md`, and `-f csv` are available for tables.
-- `gside db status/list` default to a human table; use `-f json|tsv|csv` for
+- `gside db list` defaults to a human table; use `-f json|tsv|csv` for
   automation.
 - `gside validate` writes `validation.json` and exits non-zero on a failed
   quality verdict.

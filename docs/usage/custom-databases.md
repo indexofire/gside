@@ -56,8 +56,8 @@ with `GSIDE_DB_DIR` or `--db-dir`):
 Every layer owns exactly one directory, and databases live inside it —
 one subdirectory per database, `default` plus any named ones. The
 `(layer, name)` pair is unique because names cannot repeat inside a single
-directory. The `-d LAYER:` prefix takes the canonical layer name (`ani:lab`);
-legacy `panel:`/`mash_refseq:` spellings still normalize to `ani:`/`mash:`.
+directory. The `-d LAYER:` prefix takes the canonical layer name (`ani:lab`;
+likewise `marker:`, `mash:`, `sourmash:`, `gtdbtk:`).
 
 ### Adding a custom database (`db add`)
 
@@ -108,7 +108,7 @@ copy to keep in sync), the `databases` array reports every database that
 ran, and cycle/missing targets degrade with a note. To test an extension in
 strict isolation, point `--marker-db` at a copy without the `extends` key.
 
-`gside db list` / `gside db status` enumerate them: every database `-d`
+`gside db list` enumerates them: every database `-d`
 can select appears as a `MODE / DATABASE` row (JSON: `modes`, plus
 installable layer metadata). All five layers support `-d`, including
 `gtdbtk` (D5 entries are symlinks or `metadata.yaml` pointers to external
@@ -274,10 +274,10 @@ with `+` when several databases ran), so downstream JSON remains traceable.
   `mash`, `sourmash`, and `gtdbtk` (D5 entries point at external GTDB-Tk
   data).
 - `db setup -d marker|ani|mash|sourmash|gtdbtk` installs a layer's default
-  database; `-t/--tier` remains as the legacy spelling.
+  database.
 - `db setup` installs official layer defaults and the bundled marker seed;
   custom databases are imported with `db add` (or copied manually). `db list`
-  / `db status` enumerate named databases, and `db check -t <layer>` validates
+  enumerates named databases, and `db check -t <layer>` validates
   every layer's layout (marker by default).
 - Custom databases are aligned from their `markers.fasta` directly.
 - Sourmash databases accept `gtdb-reps-k31.zip` or `gtdb-k31.rocksdb/` (plus

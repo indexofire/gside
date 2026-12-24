@@ -80,7 +80,7 @@ gmeta 工具（`gmeta run` / `gmeta net build`）。
 | `-t`，`--threads N` | 选项 | `4` | 每次工具调用的线程数；marker/ani/mash 单样本自动 8、批量自动 2；gtdbtk 自动 4 |
 | `-n`，`--no-header` | 选项 | 关 | 隐藏表头行（tsv/csv/md） |
 | `-a`，`--auto-setup` | 选项 | 关 | 自动安装缺失层并重试该方法一次 |
-| `--gtdbtk-ncbi-metadata PATH` | 选项 | — | GTDB `bac120_metadata.tsv.gz`（或 `ar53_*`），供 GTDB-Tk 的 `gtdb_to_ncbi_majority_vote` 使用；在 gtdbtk 结果中增加 `ncbi_classification`/`ncbi_species` |
+| `--gtdbtk-ncbi-metadata PATH` | 选项 | — | GTDB `bac120_metadata.tsv.gz`（或 `ar53_*`），供 GTDB-Tk 的可选 `gtdb_to_ncbi_majority_vote` 生成完整 NCBI 谱系；物种名已默认从 GTDB 转换为 NCBI，此项增加 `ncbi_classification`/`ncbi_species` |
 
 多样本且 stderr 为 TTY 时会显示进度条。流式输出行会交给进度条协调：每次写入前
 暂停进度条、写完再恢复，因此 JSON/TSV/CSV/MD 结果会实时出现且不会被下一次刷新
@@ -108,22 +108,21 @@ gside scan ont_reads.fastq -m marker
 
 | 子命令 | 用途 |
 |---|---|
-| `status` | `-d` 可选的每个数据库的就绪状态（按层） |
-| `list` | 同一"层→数据库"视图；JSON 附可安装层元数据 |
+| `list` | “层 → 数据库”视图；JSON 附可安装层元数据 |
 | `setup` | 安装/更新单个层（默认数据库） |
 | `add` | 校验并导入自定义数据库目录 |
 | `check` | 检查数据库布局（默认 marker，`-t` 指定层） |
 | `index` | 构建辅助索引（sourmash rocksdb） |
 
-`status` 与 `list` 接受 `-f/--format table|tsv|csv|json`（默认 `table`）；
+`list` 接受 `-f/--format table|tsv|csv|json`（默认 `table`）；
 `setup`/`add` 接受 `-f/--format text|json`（默认 `text`）；`check` 接受
 `-f/--format table|json`（默认 `table`）。人类可读输出使用带边框的
 Rich 表格；脚本使用 `json`/`tsv`/`csv`。
 
-### status
+### list
 
 ```bash
-gside db status
+gside db list
 # ┌──────────┬──────────┬──────────┬─────────────┬──────────────────────────┐
 # │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                     │
 # ├──────────┼──────────┼──────────┼─────────────┼──────────────────────────┤
@@ -131,14 +130,7 @@ gside db status
 # │ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default│
 # └──────────┴──────────┴──────────┴─────────────┴──────────────────────────┘
 
-gside db status -f json    # {modes: {层: [{name, default, ready, path}]}}, layers: {...}
-gside db status -f csv     # MODE,DATABASE,READY,INPUTS,PATH
-```
-
-### list
-
-```bash
-gside db list              # 带边框的“层→数据库”表（-d 视角）
+gside db list -f json      # {modes: {层: [{name, default, ready, path}]}, layers: {...}}
 gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 ```
 
@@ -146,7 +138,7 @@ gside db list -f tsv       # MODE	DATABASE	READY	INPUTS	PATH
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
-| `-t`，`--tier` | `ani` | `marker|ani|mash|sourmash|gtdbtk|all` |
+| `-d`，`--db` | `ani` | `[LAYER:]default` 或层名：`marker|ani|mash|sourmash|gtdbtk|all`（`marker:cpin` 物化随包 marker 种子） |
 | `-s`，`--source` | — | 从本地已有数据库目录复制（gtdbtk 注册软链接） |
 | `-F`，`--index-format` | `zip` | sourmash 存储：`zip`（签名 zip）或 `rocksdb`（构建快速索引） |
 | `-f`，`--format` | `text` | `text` / `json`（json 把进度写到 stderr） |
@@ -321,10 +313,6 @@ gside mcp        # 或控制台脚本：gside-mcp
 工具：`species`、`db_status`、`db_list`、`db_setup`。每个都镜像对应
 CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不会让服务器崩溃。
 
-## gside species（兼容别名）
-
-`gside species` 仍作为 `scan` 的隐藏兼容别名。新脚本请使用 `scan`。
-
 ## 环境变量
 
 | 变量 | 使用者 | 含义 |
@@ -349,11 +337,13 @@ CLI 命令并返回同样的 JSON 文本；失败返回 `isError` 包络，不�
 | `validate` | 1 | `partial` 或 `error`（工具/数据库缺失） |
 | `db setup` | 0 / 1 | 仅当结果消息以 `ERROR` 开头时为 1 |
 | `db add` / `db check` | 0 / 1 | 校验或导入失败时为 1 |
-| `db status` / `db list` / `--version` | 0 | 信息性输出 |
+| `db list` / `--version` | 0 | 信息性输出 |
 
 ## 从 0.1.4 升级
 
-- `gside species` 仍作为 `scan` 的隐藏别名可用。
+- 旧 CLI 名称已移除：`gside species` → `gside scan`、`gside db status` →
+  `gside db list`、`gside db setup -t/--tier` → `gside db setup -d`；旧模式
+  拼写 `panel`、`mash_refseq` 也已移除，请使用 `ani`、`mash`。
 - 物种标签改为规范 `Genus_species`（`verdict.species`、
   `methods.<mode>.species`）；展示名移到 `verdict.display_name`，菌株移到
   `verdict.strain`。verdict 新增 `supporting` 与 `agreement`。

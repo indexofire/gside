@@ -53,6 +53,8 @@ class TestMarkerRegistryLabels:
             "Shigella",
             "Shigella_flexneri",
             "Streptococcus_agalactiae",
+            "Mycoplasmoides_pneumoniae",
+            "Parahaemophilus_parainfluenzae",
         ],
     )
     def test_binomial_labels_are_idempotent(self, label):
@@ -155,6 +157,29 @@ class TestApplySpeciesName:
     def test_unknown_keeps_single_field(self):
         result = apply_species_name({"confidence": "low"}, "Unknown")
         assert result == {"confidence": "low", "species": "Unknown"}
+
+
+class TestCurrentNcbiAliases:
+    @pytest.mark.parametrize(
+        ("raw", "label"),
+        [
+            ("Mycoplasma pneumoniae", "Mycoplasmoides_pneumoniae"),
+            ("Haemophilus parainfluenzae", "Parahaemophilus_parainfluenzae"),
+            ("Borrelia burgdorferi", "Borreliella_burgdorferi"),
+        ],
+    )
+    def test_current_ncbi_renames(self, raw, label):
+        parsed = parse_species_name(raw)
+        assert parsed.label == label
+        assert parsed.display == label.replace("_", " ")
+
+    def test_candidatus_prefix_is_dropped(self):
+        assert canonical_species("Candidatus Tripitaka californicus") == "Tripitaka_californicus"
+        assert canonical_species("Candidatus_Aadella gelida") == "Aadella_gelida"
+        assert canonical_species("Candidatus") == "Unknown"
+
+    def test_bracketed_genus_name_is_normalized(self):
+        assert canonical_species("[Actinobacillus] rossii") == "Actinobacillus_rossii"
 
 
 class TestGtdbDisambiguationSuffix:

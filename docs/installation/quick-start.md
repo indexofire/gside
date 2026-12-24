@@ -39,10 +39,10 @@ If you installed gside from PyPI and keep the binaries elsewhere, point
 
 ```bash
 gside -V              # gside, version 0.2.6
-gside db status       # marker (D1_marker) must be ✅
+gside db list         # marker (D1_marker) must be ✅
 ```
 
-`db status` shows every database, its layer and path. Anything ❌ is missing
+`db list` shows every database, its layer and path. Anything ❌ is missing
 and can be installed with `gside db setup -d <layer>`.
 
 ## 4. First identification (seconds)

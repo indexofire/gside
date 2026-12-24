@@ -458,20 +458,20 @@ Enteritidis 等）属于 **gspec**，不属于 gside。
 
 | 基因 | 角色 | 生物学 |
 |---|---|---|
-| `hpd` | 种标记 | 血红蛋白结合蛋白 D。流感嗜血杆菌特异；副流感/溶血/皮特曼嗜血杆菌无全长同源。 |
+| `hpd` | 种标记 | 血红蛋白结合蛋白 D。流感嗜血杆菌特异；副流感（*Parahaemophilus parainfluenzae*，原 *Haemophilus parainfluenzae*）/溶血/皮特曼嗜血杆菌无全长同源。 |
 
-### 副流感嗜血杆菌
+### 副流感嗜血杆菌（*Parahaemophilus parainfluenzae*）
 
 | 基因 | 角色 | 生物学 |
 |---|---|---|
-| `ribf-hpi` | 种锚（必命中） | GTP 环化水解酶 II（核黄素合成）。确认株 98.6%；近缘最高 83.4%。临床实验室常将副流感误鉴定为流感嗜血杆菌。 |
+| `ribf-hpi` | 种锚（必命中） | GTP 环化水解酶 II（核黄素合成）。确认株 98.6%；近缘最高 83.4%。临床实验室常将副流感（原 *H. parainfluenzae*，现 *P. parainfluenzae*）误鉴定为流感嗜血杆菌。 |
 | `sera-hpi` | 第二标记 | 磷酸甘油酸脱氢酶。 |
 
-### 肺炎支原体
+### 肺炎支原体（*Mycoplasmoides pneumoniae*）
 
 | 基因 | 角色 | 生物学 |
 |---|---|---|
-| `tuf-mp` | 种锚（必命中） | 延长因子 Tu，1185bp。30 株多样化菌株 100% 保守；生殖/人型支原体零同源。 |
+| `tuf-mp` | 种锚（必命中） | 延长因子 Tu，1185bp。30 株多样化菌株 100% 保守；*Mycoplasmoides genitalium*/*Metamycoplasma hominis* 零同源。 |
 | `gyrb-mp` | 第二染色体标记 | DNA 拓扑异构酶 B。 |
 | `p1a`/`p1c` | 细胞黏附报告（4 段中 2 段） | P1 黏附素（4884bp）拆为四段。全长需 810kb 基因组的 0.6% 在单 contig 上；分段抗碎片化。毒力基因，非种锚。 |
 

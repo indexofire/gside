@@ -1,8 +1,8 @@
 """Database-root resolution, root reporting, and bundled-D1 seeding (pure).
 
 Pins the gmlst/gspec-style datadir chain (env > XDG data home, defaulting to
-``~/.local/share/gside/db``), `db status` root reporting (list stays silent),
-and the wheel-bundled D1_marker seed materialized into a fresh user root.
+``~/.local/share/gside/db``), MCP/formatter root reporting (`db list` stays
+silent), and the wheel-bundled D1_marker seed materialized into a fresh root.
 """
 
 from __future__ import annotations

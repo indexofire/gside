@@ -24,9 +24,6 @@ from gside.analysis.species_name import display_name
 HELP_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
 _ISOLATE_MODES = ["marker", "ani", "mash", "sourmash", "gtdbtk"]
-# Legacy mode spellings accepted at the CLI surface and normalized
-# immediately; the canonical names mirror the tier directories.
-MODE_ALIASES = {"panel": "ani", "mash_refseq": "mash"}
 MODES = [*_ISOLATE_MODES, "all"]
 SCAN_MODES = MODES
 # One vocabulary for scan layers, tier directories, and `db setup` targets.
@@ -225,15 +222,8 @@ def _supported_inputs(mode: str) -> frozenset[InputKind]:
 
 
 def _split_modes(raw: str) -> list[str]:
-    """``marker+sourmash`` → ['marker', 'sourmash'] (order kept, dupes dropped).
-
-    Legacy spellings (``panel``, ``mash_refseq``) normalize to the canonical
-    ``ani``/``mash`` before any validation, so the rest of the pipeline only
-    ever sees canonical mode names.
-    """
-    parts = (
-        MODE_ALIASES.get(part.strip(), part.strip()) for part in raw.split("+") if part.strip()
-    )
+    """``marker+sourmash`` → ['marker', 'sourmash'] (order kept, dupes dropped)."""
+    parts = (part.strip() for part in raw.split("+") if part.strip())
     return list(dict.fromkeys(parts))
 
 
@@ -305,7 +295,6 @@ def _scan_dispatch(
 ) -> None:
     paths = list(files)
     resolved = mode or "marker"
-    # Normalize legacy spellings (panel→ani, mash_refseq→mash) once, here.
     resolved = "+".join(_split_modes(resolved))
 
     if not paths:
@@ -419,7 +408,7 @@ def _auto_tune_scan(
 
 
 def _scan_options(*, modes: list[str]) -> Any:
-    """Shared option set for ``scan`` and its compatibility alias."""
+    """Shared option set for ``scan``."""
 
     def decorate(func: Any) -> Any:
         decorators: list[Any] = [
@@ -443,10 +432,8 @@ def _scan_options(*, modes: list[str]) -> Any:
                     "Database(s) per layer: a name under the database root's"
                     " layer directory (D1_marker|D2_ani|D3_mash|D4_sourmash|"
                     "D5_gtdbtk/<name>), 'default', an existing directory path, or"
-                    " LAYER:NAME when"
-                    " several layers run together (legacy prefixes panel:==ani:,"
-                    " mash_refseq:==mash: also work). Repeatable; selected databases"
-                    " run and their results merge."
+                    " LAYER:NAME when several layers run together. Repeatable;"
+                    " selected databases run and their results merge."
                 ),
             ),
             _format_option(["json", "tsv", "md", "csv"], "Output format (rows for tsv/md/csv)."),
@@ -497,8 +484,9 @@ def _scan_options(*, modes: list[str]) -> Any:
                 metavar="PATH",
                 help=(
                     "GTDB bac120_metadata.tsv.gz (or ar53_*) for GTDB-Tk's"
-                    " gtdb_to_ncbi_majority_vote; adds ncbi_classification/"
-                    "ncbi_species to the gtdbtk result."
+                    " optional gtdb_to_ncbi_majority_vote full NCBI lineage;"
+                    " adds ncbi_classification/ncbi_species (species is"
+                    " already GTDB→NCBI converted by default)."
                 ),
             ),
         ]
@@ -551,40 +539,6 @@ def scan_cmd(
     )
 
 
-@main.command("species", hidden=True, context_settings=HELP_SETTINGS)
-@_scan_options(modes=MODES)
-def species_alias(
-    files: tuple[str, ...],
-    mode: str | None,
-    db_dir: str | None,
-    marker_db: str | None,
-    db_selection: tuple[str, ...],
-    output_format: str,
-    output: str | None,
-    jobs: int,
-    threads: int,
-    no_header: bool,
-    auto_setup: bool,
-    ncbi_metadata: str | None,
-) -> None:
-    """Compatibility alias for ``gside scan`` (single organism)."""
-    jobs, threads = _auto_tune_scan(files, mode, jobs, threads)
-    _scan_dispatch(
-        files,
-        mode,
-        db_dir,
-        marker_db,
-        db_selection,
-        output_format,
-        output,
-        jobs,
-        threads,
-        no_header,
-        auto_setup,
-        ncbi_metadata=ncbi_metadata,
-    )
-
-
 @click.group(
     "db",
     context_settings=HELP_SETTINGS,
@@ -592,48 +546,23 @@ def species_alias(
 )
 @click.pass_context
 def db_group(ctx: click.Context) -> None:
-    """Manage reference databases (status/setup/list/index/check/add)."""
+    """Manage reference databases (list/setup/add/check/index)."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
         ctx.exit(0)
 
 
-@db_group.command("status", hidden=True, context_settings=HELP_SETTINGS)
-@click.option(
-    "-f",
-    "--format",
-    "output_format",
-    type=click.Choice(["table", "tsv", "csv", "json"]),
-    default="table",
-    show_default=True,
-    help="Output format.",
-)
-def db_status_cmd(output_format: str) -> None:
-    """Hidden alias of ``db list`` (same mode → database view)."""
-    from .db import format_status
-
-    print(format_status(output_format))
-
-
 @db_group.command("setup", context_settings=HELP_SETTINGS)
-@click.option(
-    "-t",
-    "--tier",
-    type=click.Choice(TIERS),
-    default=None,
-    help=(
-        "Install by layer name (marker/ani/mash/sourmash/gtdbtk; all = ani + mash)."
-        " Legacy flag; prefer -d."
-    ),
-)
 @click.option(
     "-d",
     "--db",
     "db_selection",
     default=None,
     metavar="[LAYER:]default",
-    help="Install the default database of a layer: marker, ani, mash, sourmash,"
-    " gtdbtk (legacy panel/mash_refseq accepted), LAYER:default, or 'all'.",
+    help=(
+        "Install the default database of a layer: marker, ani, mash, sourmash,"
+        " gtdbtk, all, LAYER:default, or marker:cpin."
+    ),
 )
 @click.option(
     "-s",
@@ -659,16 +588,15 @@ def db_status_cmd(output_format: str) -> None:
     help="Output format (json routes progress to stderr, result to stdout).",
 )
 def db_setup_cmd(
-    tier: str | None,
     db_selection: str | None,
     source: str,
     index_format: str,
     output_format: str,
 ) -> None:
-    """Install or update the default database of a mode (its tier)."""
-    from .db import _is_setup_error, db_setup, run_db_command
+    """Install or update the default database of a mode (its layer)."""
+    from .db import _is_setup_error, db_setup
 
-    resolved = _resolve_setup_target(tier, db_selection)
+    resolved = _resolve_setup_target(db_selection)
     if isinstance(resolved, click.UsageError):
         raise resolved
     if index_format == "rocksdb" and resolved != "sourmash":
@@ -678,11 +606,10 @@ def db_setup_cmd(
             results = db_setup(resolved, source, index_format)
         print(json.dumps(results, indent=2, ensure_ascii=False))
         sys.exit(1 if any(_is_setup_error(str(msg)) for msg in results.values()) else 0)
-
-    args = ["setup", "--tier", resolved, "--index-format", index_format]
-    if source:
-        args += ["--source", source]
-    sys.exit(run_db_command(args))
+    results = db_setup(resolved, source, index_format)
+    for name, message in results.items():
+        print(f"  {name}: {message}")
+    sys.exit(1 if any(_is_setup_error(str(msg)) for msg in results.values()) else 0)
 
 
 _SETUP_MODE_TO_TIER = {
@@ -692,41 +619,36 @@ _SETUP_MODE_TO_TIER = {
     "sourmash": "sourmash",
     "gtdbtk": "gtdbtk",
     "all": "all",
-    # legacy spellings retained for downstream adapters
-    "panel": "ani",
-    "mash_refseq": "mash",
 }
 
 
-def _resolve_setup_target(tier: str | None, db_selection: str | None) -> str | click.UsageError:
-    """``-d`` layer/alias/LAYER:default vocabulary → tier name; ``-t`` legacy."""
-    if db_selection is not None and tier is not None:
-        return click.UsageError("-t/--tier and -d/--db are mutually exclusive")
-    if db_selection is not None:
-        raw = db_selection.strip()
-        if raw.endswith(":default"):
-            raw = raw[: -len(":default")]
-        if raw == "default":
+def _resolve_setup_target(db_selection: str | None) -> str | click.UsageError:
+    """``-d`` layer/LAYER:default vocabulary → tier name."""
+    if db_selection is None:
+        return "ani"
+    raw = db_selection.strip()
+    if raw.endswith(":default"):
+        raw = raw[: -len(":default")]
+    if raw == "default":
+        return click.UsageError(
+            "bare 'default' is ambiguous; name the layer: -d marker, -d ani,"
+            " -d mash, -d sourmash, -d gtdbtk"
+        )
+    if raw.startswith("marker:"):
+        name = raw.split(":", 1)[1]
+        if name != "cpin":
             return click.UsageError(
-                "bare 'default' is ambiguous; name the layer: -d marker, -d ani,"
-                " -d mash, -d sourmash, -d gtdbtk"
+                f"unknown bundled marker database {name!r};"
+                " -d marker:cpin materializes the bundled cpin extension"
             )
-        if raw.startswith("marker:"):
-            name = raw.split(":", 1)[1]
-            if name != "cpin":
-                return click.UsageError(
-                    f"unknown bundled marker database {name!r};"
-                    " -d marker:cpin materializes the bundled cpin extension"
-                )
-            raw = "marker"
-        mapped = _SETUP_MODE_TO_TIER.get(raw)
-        if mapped is None:
-            return click.UsageError(
-                f"unknown database {db_selection!r}; -d installs a layer's default:"
-                " marker, ani, mash, sourmash, gtdbtk, all"
-            )
-        return mapped
-    return tier if tier is not None else "ani"
+        raw = "marker"
+    mapped = _SETUP_MODE_TO_TIER.get(raw)
+    if mapped is None:
+        return click.UsageError(
+            f"unknown database {db_selection!r}; -d installs a layer's default:"
+            " marker, ani, mash, sourmash, gtdbtk, all"
+        )
+    return mapped
 
 
 @db_group.command("index", context_settings=HELP_SETTINGS)
@@ -761,7 +683,7 @@ def db_index_cmd(db_selection: str, index_format: str, force: bool, output_forma
     """Build an auxiliary index (for example sourmash rocksdb)."""
     from .db import _is_setup_error, db_index
 
-    resolved = _resolve_setup_target(None, db_selection)
+    resolved = _resolve_setup_target(db_selection)
     if isinstance(resolved, click.UsageError):
         raise resolved
     try:
@@ -947,7 +869,6 @@ def validate_cmd(contigs: str, output_dir: str, threads: int) -> None:
 
 # Register commands
 main.add_command(scan_cmd, name="scan")
-main.add_command(species_alias, name="species")
 main.add_command(db_group, name="db")
 main.add_command(validate_cmd, name="validate")
 
@@ -968,7 +889,7 @@ class _WriterState(StrEnum):
 
 
 class _OutputFileWriter:
-    """Chunk sink behind ``species --output`` (gspec OutputFileWriter semantics):
+    """Chunk sink behind ``scan --output`` (gspec OutputFileWriter semantics):
     opens truncating on the first chunk, and every chunk is flushed, so an
     in-batch failure still persists the already-streamed prefix."""
 
@@ -1248,7 +1169,7 @@ def _structured_missing_db_fields(error: str) -> dict[str, str]:
     if idx == -1:
         return {}
     parts = error[idx + len(marker) :].split(")", 1)[0].strip().split()
-    if len(parts) < 2 or parts[0] not in ("-d", "--tier"):
+    if len(parts) < 2 or parts[0] != "-d":
         return {}
     tier = parts[1]
     from gside.db import _TIERS  # lazy: db.py is only needed for this lookup
@@ -1456,7 +1377,12 @@ _TAXONOMIC_COMPLEXES: tuple[tuple[frozenset[str], str], ...] = (
     ),
     (
         frozenset(
-            {"Haemophilus_influenzae", "Haemophilus_parainfluenzae", "Haemophilus_aegyptius"}
+            {
+                "Haemophilus_influenzae",
+                "Haemophilus_aegyptius",
+                "Haemophilus_parainfluenzae",
+                "Parahaemophilus_parainfluenzae",
+            }
         ),
         "close_species_complex",
     ),

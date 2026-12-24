@@ -12,10 +12,10 @@ are unique inside a single directory. A ``-d/--db`` value resolves as:
 3. a name → ``<root>/<tier>/<name>``.
 
 ``LAYER:NAME`` qualifies a selection when several database-capable layers run
-in one invocation (``-m marker+ani``); the prefix accepts the canonical layer
-name or a legacy mode spelling (``panel:`` == ``ani:``, ``mash_refseq:`` ==
-``mash:``). All five layers support named databases, including ``gtdbtk``
-(whose D5 entries point at external GTDB-Tk reference data).
+in one invocation (``-m marker+ani``); the prefix uses the canonical layer
+name (``marker:``, ``ani:``, ``mash:``, ``sourmash:``, ``gtdbtk:``). All five
+layers support named databases, including ``gtdbtk`` (whose D5 entries point
+at external GTDB-Tk reference data).
 """
 
 from __future__ import annotations
@@ -33,10 +33,6 @@ LAYER_MODES: tuple[str, ...] = ("marker", "ani", "mash", "sourmash", "gtdbtk")
 # Backwards-compatible name for the layer → family map. Families are now
 # identical to layer names; keeping the mapping avoids a second vocabulary.
 FAMILY_BY_MODE: dict[str, str] = {mode: mode for mode in LAYER_MODES}
-
-# Legacy mode spellings accepted in ``-d MODE:`` prefixes and normalized to
-# the canonical names (which mirror the tier directories).
-_FAMILY_ALIAS: dict[str, str] = {"panel": "ani", "mash_refseq": "mash"}
 
 _TIER_DIR_BY_MODE: dict[str, str] = {
     "marker": "D1_marker",
@@ -183,7 +179,7 @@ def validate_database(mode: str, path: str | Path) -> list[str]:
     marker databases use the full ``MarkerDatabase`` contract, while the
     other layers check their required layout files/pointers.
     """
-    mode = _FAMILY_ALIAS.get(mode, mode)
+    mode = mode.strip()
     if mode not in LAYER_MODES:
         return [f"unknown layer {mode!r}; expected one of: {', '.join(LAYER_MODES)}"]
     root = Path(path).expanduser()
@@ -253,7 +249,6 @@ def _available_names(mode: str, root: Path) -> list[str]:
 
 def resolve_db(mode: str, value: str, root: str | Path | None = None) -> DbChoice:
     """Resolve one ``-d`` value for *mode* into a concrete database directory."""
-    mode = _FAMILY_ALIAS.get(mode, mode)
     if mode not in FAMILY_BY_MODE:
         raise ValueError(
             f"{mode} does not support named databases; pick one of: {', '.join(LAYER_MODES)}"
@@ -299,7 +294,7 @@ def resolve_selections(
     for value in values:
         mode, name = parse_db_value(value)
         if mode is not None:
-            mode = _FAMILY_ALIAS.get(mode, mode)
+            mode = mode.strip()
         if mode is None and len(active_family_modes) == 1:
             mode = active_family_modes[0]
         if mode is None:

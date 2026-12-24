@@ -90,7 +90,7 @@ control_gene_recommendations:
   - gyrB
   Cronobacter_sakazakii:
   - gyrB
-  Mycoplasma_pneumoniae:
+  Mycoplasmoides_pneumoniae:
   - rpoB
   - gyrB
   - tufA

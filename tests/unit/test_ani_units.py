@@ -61,7 +61,15 @@ class TestDbVersion:
         assert _db_version(db_dir, "D2_ani") == "abcdef12"
 
 
-class TestHelpers:
+class TestMashNomenclature:
+    def test_mash_legacy_ref_name_converts_to_current_ncbi(self):
+        from gside.analysis import ani_identifier as ani
+
+        result = ani._mash_result_from_rows(
+            [("Haemophilus_parainfluenzae_GCF_016127215.1", 0.99)], {}
+        )
+        assert result["species"] == "Parahaemophilus_parainfluenzae"
+
     def test_bad_mode(self, tmp_path):
         with pytest.raises(ValueError, match="unsupported ANI mode"):
             identify_by_ani("x.fna", mode="wat", db_dir=tmp_path)
@@ -263,6 +271,11 @@ class TestAniConfidence:
         assert ani_confidence(95.0) == "high"
         assert ani_confidence(93.0) == "medium"
         assert ani_confidence(91.0) == "low"
+
+    @pytest.mark.parametrize("mode", ["panel", "mash_refseq"])
+    def test_legacy_mode_aliases_rejected(self, tmp_path, mode):
+        with pytest.raises(ValueError, match="unsupported ANI mode"):
+            identify_by_ani("x.fna", mode=mode, db_dir=tmp_path)
 
 
 class TestMainGuards:

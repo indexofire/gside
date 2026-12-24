@@ -237,7 +237,7 @@ class TestParseEdges:
             parse_db_value(":panel")
 
     def test_spaces_are_stripped(self):
-        assert parse_db_value(" panel : lab2026 ") == ("panel", "lab2026")
+        assert parse_db_value(" ani : lab2026 ") == ("ani", "lab2026")
 
 
 def test_layout_requirements_rejects_unknown_mode():
@@ -254,16 +254,14 @@ def test_resolve_db_path_with_wrong_layout(tmp_path):
 
 
 class TestFamilyAlias:
-    def test_ani_alias_targets_panel_family(self, tmp_path, monkeypatch):
+    def test_ani_resolves_named_db(self, tmp_path, monkeypatch):
         from gside import config
 
         monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)
         db = _panel_db(tmp_path)
         assert resolve_db("ani", "lab2026").path == db
-        choice = resolve_db("ani", "lab2026")  # same resolution via family alias
-        assert choice.path == db
 
-    def test_qualified_alias_in_selections(self, tmp_path, monkeypatch):
+    def test_qualified_ani_in_selections(self, tmp_path, monkeypatch):
         from gside import config
 
         monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)
@@ -271,7 +269,15 @@ class TestFamilyAlias:
         selections = resolve_selections(["ani:lab2026"], ["ani"])
         assert [c.path for c in selections["ani"]] == [db]
 
-    def test_mash_alias_targets_mash_refseq(self, tmp_path, monkeypatch):
+    def test_legacy_prefix_is_rejected(self, tmp_path, monkeypatch):
+        from gside import config
+
+        monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)
+        _panel_db(tmp_path)
+        with pytest.raises(ValueError, match="not part of this invocation"):
+            resolve_selections(["panel:lab2026"], ["ani"])
+
+    def test_mash_resolves_named_db(self, tmp_path, monkeypatch):
         from gside import config
 
         monkeypatch.setattr(config, "SPECIES_DB_DIR", tmp_path)

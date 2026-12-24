@@ -20,6 +20,7 @@ import yaml
 
 from gside.analysis._envelope import MethodEnvelope
 from gside.analysis.species_name import apply_species_name, canonical_species
+from gside.analysis.taxonomy_names import gtdb_release_from_version, gtdb_to_ncbi_species
 from gside.config import GTDB_DB, which
 from gside.db_registry import default_db_dir, gtdbtk_data_dir
 from gside.engine._env import require_bin, run_checked
@@ -155,7 +156,9 @@ def _run_classify(
                 ncbi_classification = _run_ncbi_translation(out_dir, ncbi_metadata, binary)
             except Exception as exc:  # noqa: BLE001 — optional enrichment
                 ncbi_error = str(exc)[:300]
-    species = _species_from_classification(classification)
+    gtdb_species = _species_from_classification(classification)
+    release = gtdb_release_from_version(_data_version(database))
+    species = gtdb_to_ncbi_species(gtdb_species, release=release)
     result = {
         "confidence": "high" if species != "Unknown" else "low",
         "classification": classification,
@@ -166,6 +169,8 @@ def _run_classify(
     if ncbi_error:
         result["ncbi_error"] = ncbi_error
     apply_species_name(result, species)
+    if gtdb_species != "Unknown" and gtdb_species != result["species"]:
+        result["species_raw"] = gtdb_species
     return result
 
 

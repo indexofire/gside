@@ -19,12 +19,26 @@
 - [x] 中文锚点:mkdocs 启用 attr_list,`#reads-mode-depth-gate` 精确锚点
 - [x] 2026-12-21 审计:移除 `mini` 别名；数据库根目录改为 XDG 默认；
       `db check` 更名并新增 `db add`；同步中英文文档与命名转换说明
+- [x] 2026-12-22 移除旧版 CLI：`gside species`、`gside db status`、
+      `db setup -t/--tier` 与 `panel`/`mash_refseq` 别名；bacmap 改用
+      `gside scan`、`db setup -d` 与规范模式名
+- [x] 2026-12-23 分类命名标准化：marker `default` 的 48 个标签按当前 NCBI
+      分类名审计并更新 `Mycoplasmoides_pneumoniae`、
+      `Parahaemophilus_parainfluenzae`（`cpin` 保持识别网上报标签不变）；
+      ANI 面板 78 个规范标签全部核对为当前 NCBI 名；mash 确认来自 RefSeq
+      快照；确认 sourmash/gtdbtk 源数据使用 GTDB 名称（`species_raw` 保留原始
+      GTDB 串；后续统一转换为 NCBI）
+- [x] 2026-12-24 全层统一 NCBI taxon 基准：新增 `taxonomy_names.py` 与随包
+      R226/R232 GTDB→NCBI 差异表；sourmash/gtdbtk 默认将 GTDB 物种名转换为
+      NCBI（`species_raw`/`classification` 保留原始 GTDB 溯源）；mash 历史名
+      经当前 NCBI 别名转换；cpin `Borrelia_burgdorferi` → 当前 NCBI
+      `Borreliella_burgdorferi`；全部层输出统一到 NCBI 命名
 
 ## 仍开放
 
 - [ ] **marker 数据库内容性欠账**(需人工审核参考基因组,不可自动完成):
       14 个 sample_median 回退物种仍无专用对照基因(Vibrio_cholerae、
-      V._vulnificus、E._faecium、Cronobacter_sakazakii、Mycoplasma_pneumoniae、
+      V._vulnificus、E._faecium、Cronobacter_sakazakii、Mycoplasmoides_pneumoniae、
       H._pylori、S._suis、B._pseudomallei、L._interrogans、T._pallidum、
       Yersinia×2、A._hydrophila、C._botulinum)— 各需一条经核实参考基因组的
       rpoB/gyrB 序列(流程见 CONTROL_GENES.md「How to add a new control gene」)
@@ -36,8 +50,8 @@
       sylph 95%、sourmash 96%、kraken2/db/cli 99%
 - [ ] 提交后推送 + CI 观察一次(CI 无 gitignore 数据库,预计 ~97%,floor 95)
 
-## 本机最终验证状态(2026-12-21)
+## 本机最终验证状态(2026-12-24)
 
 ruff check/format ✅;pyright 0 错误 ✅;`mkdocs build --strict` ✅;
-**968 passed / 65 skipped**；总覆盖 **99.77%**；
-D1_marker(bundled) + D2_ani(panel) 已配置；D3/D4/D5 大数据库与 GTDB-Tk 未配置。
+**1062 collected / 1027 passed / 35 skipped**；总覆盖 **100.00%**；
+GSIDE_DB_DIR 指向仓库 `data/db`（D1–D4 本地库已配置；GTDB-Tk 未配置）。

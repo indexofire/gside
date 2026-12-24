@@ -12,6 +12,7 @@ from typing import Any
 from gside.analysis._envelope import MethodEnvelope
 from gside.analysis._thresholds import ANI_MEDIUM, Confidence, ani_confidence
 from gside.analysis.species_name import UNKNOWN, apply_species_name, canonical_species
+from gside.analysis.taxonomy_names import gtdb_release_from_version, gtdb_to_ncbi_species
 
 # Fallback bands for gather CSVs without the containment-ANI column
 # (sourmash >= 4.x always emits it; older exports may not).
@@ -147,6 +148,12 @@ def identify_by_sourmash(
         database = {"name": base.name, "version": _db_version(base)}
         databases = []
 
+    release = gtdb_release_from_version(str(database.get("version", "")))
+    for hit in partition:
+        source = str(hit.get("species", ""))
+        hit["gtdb_species"] = source
+        hit["species"] = gtdb_to_ncbi_species(source, release=release)
+
     best = partition[0] if partition else None
     best_fuw = best["f_unique_weighted"] if best else 0.0
     best_ani = best["ani"] if best else 0.0
@@ -184,6 +191,10 @@ def identify_by_sourmash(
         "flags": flags,
     }
     apply_species_name(result, species or "Mixed/Unknown")
+    if best is not None:
+        source = str(best.get("gtdb_species", ""))
+        if source.strip() and source.strip() != result["species"]:
+            result["species_raw"] = source
     return SourmashIdResult(
         method="sourmash", database=database, result=result, databases=databases
     )

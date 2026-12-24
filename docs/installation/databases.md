@@ -50,15 +50,13 @@ before.
 
 ## Commands
 
-### Check status
+### List databases
 
 ```bash
-gside db status
+gside db list
 ```
 
 ```
-Database root: ~/.local/share/gside/db (source: xdg)
-
                 gside databases
 ┌──────────┬──────────┬──────────┬─────────────┬────────────────────────────────┐
 │ MODE     │ DATABASE │ READY    │ INPUTS      │ PATH                           │
@@ -67,14 +65,15 @@ Database root: ~/.local/share/gside/db (source: xdg)
 │ marker   │ cpin     │ ready    │ FASTA/FASTQ │ …/gside/db/D1_marker/cpin       │
 │ ani      │ default  │ missing  │ FASTA       │ …/gside/db/D2_ani/default       │
 │ mash     │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D3_mash/default      │
-│ sourmash │ default  │ missing  │ FASTA/FASTQ │ …/gside/db/D4_sourmash/default  │
+│ sourmash │ default  │ missing  │ FASTA       │ …/gside/db/D4_sourmash/default  │
 │ gtdbtk   │ default  │ missing  │ FASTA       │ …/gside/db/D5_gtdbtk/default    │
 └──────────┴──────────┴──────────┴─────────────┴────────────────────────────────┘
 ```
 
-`db status` prepends the effective database root and its source
-(`env`/`xdg`/`custom`); `gside db list` prints the same table without the
-root line. `--format json` adds `root`/`root_source` keys to the payload.
+`gside db list` reads the resolved database root and prints the layer →
+database view. The MCP `db_status` tool additionally reports the effective
+root and its source (`env`/`xdg`/`custom`): JSON gains `root`/`root_source`
+and the table begins with a `Database root:` line.
 
 ### Install / update
 
@@ -90,7 +89,7 @@ gside db setup -d gtdbtk         # register D5_gtdbtk/default (external data)
 gside db setup -d all            # ani + mash (excludes sourmash and gtdbtk)
 ```
 
-With no `-d`/`--tier`, setup targets `ani`. ANI tries the prebuilt sketch from the
+With no `-d`, setup targets `ani`. ANI tries the prebuilt sketch from the
 GitHub release first and falls back to building from the bundled manifest
 (downloading genomes from NCBI). Mash is downloaded from Zenodo and
 MD5-verified. Setup returns a non-zero exit code if any step reports an
@@ -108,9 +107,6 @@ separately to provision it.
 is an optional derived artifact: the zip and `lineages.csv` remain required,
 and the build writes `gtdb-k31.rocksdb.json` (tree size + SHA256) so later
 scans skip the 12GB tree hash.
-
-`-t/--tier` is the legacy spelling; `-d/--db [LAYER:]default` is the
-preferred form. Both use the same layer vocabulary.
 
 For your own databases (marker FASTA + rules, a panel sketch, mash sketch,
 sourmash zip/lineages, or a GTDB-Tk data directory), prepare a directory and
@@ -136,7 +132,7 @@ This creates `D5_gtdbtk/default -> /data/gtdbtk/release232`. Readiness
 requires the GTDB-Tk landmarks `taxonomy/` plus `markers/` or `pplacer/`.
 
 Without a D5 entry, scans still fall back to `GTDBTK_DATA_PATH` / `GTDBDB`
-for compatibility, but `gside db status` reports D5 as missing.
+for compatibility, but `gside db list` reports D5 as missing.
 
 Named GTDB-Tk databases let several releases coexist:
 
@@ -287,7 +283,7 @@ CheckM2 results anyway and reports `status: partial` (exit 1).
 
 ### What gside reports
 
-`gside db status` covers the five scan layers, including the D5 GTDB-Tk
+`gside db list` covers the five scan layers, including the D5 GTDB-Tk
 pointer. `gside validate` records per-tool status in `validation.json`
 (`tools.checkm2`, `tools.gtdbtk`, `errors`). Exit code is 0 only when both
 tools ran.
@@ -314,9 +310,9 @@ The wheel bundles the marker layer (`D1_marker/default` + `D1_marker/cpin`)
 as a seed: on a fresh install it is copied into the database root on first
 use, so `gside scan -m marker` works before any `gside db setup`.
 
-`gside db status` reports the effective root and where it came from
-(`env`/`xdg`/`custom`) — JSON as `root`/`root_source`, table as a
-`Database root:` line; `gside db list` keeps the plain database view.
+`gside db list` reads the effective root (`env`/`xdg`/`custom`); the MCP
+`db_status` tool reports the root and its source — JSON as `root`/`root_source`,
+table as a `Database root:` line.
 
 | Variable | Default | Description |
 |----------|---------|-------------|

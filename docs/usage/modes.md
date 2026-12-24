@@ -217,22 +217,27 @@ The classification string is parsed from `gtdbtk.bac120.summary.tsv`
 | contains an `s__` rank | species extracted, confidence=high (authoritative) |
 | no `s__` rank | Unknown, confidence=low |
 
-GTDB-Tk reports **GTDB labels**, which can differ from NCBI names. For
-example, GTDB R232 classifies *Clostridium perfringens* as
-`Sarcina perfringens`; `result.species`/`species_raw` follow GTDB while
-`result.classification` preserves the full lineage. This is nomenclature, not
-a different organism. `database.version` is read from the D5
-`metadata.yaml`, falling back to the reference data's
-`metadata/metadata.txt` (`VERSION_DATA=r232` → `R232`).
+GTDB-Tk reports **GTDB labels**, which can differ from NCBI names. gside
+uses NCBI taxon naming as its canonical baseline and converts the GTDB species
+call before returning it. For example, GTDB R232 classifies *Clostridium
+perfringens* as `Sarcina perfringens`; the bundled R226/R232 crosswalk maps
+that to `Clostridium_perfringens` while `species_raw` preserves the original
+GTDB species string (`Sarcina perfringens`) and `result.classification`
+preserves the full GTDB lineage. This is nomenclature conversion, not a
+different organism. `database.version` is read from the D5 `metadata.yaml`,
+falling back to the reference data's `metadata/metadata.txt` (`VERSION_DATA=r232`
+→ `R232`).
 
 GTDB-Tk is treated as the most authoritative layer: a `gtdbtk` call beats any
 L2 ANI/MinHash call regardless of the lower layer's confidence.
 
-### NCBI translation
+### NCBI lineage translation
 
 GTDB-Tk ships `gtdb_to_ncbi_majority_vote`, a separate utility (not part of
-`classify_wf`) that translates GTDB calls to NCBI taxonomy by majority vote.
-It needs the GTDB metadata table (download `bac120_metadata.tsv.gz` from
+`classify_wf`) that translates GTDB calls to a full NCBI lineage by majority
+vote. Species-name conversion to NCBI is already built into gside; this
+optional utility adds the full NCBI lineage. It needs the GTDB metadata table
+(download `bac120_metadata.tsv.gz` from
 <https://data.ace.uq.edu.au/public/gtdb/data/releases/latest/>):
 
 ```bash
@@ -240,38 +245,69 @@ gside scan contigs.fna -m gtdbtk \
   --gtdbtk-ncbi-metadata bac120_metadata.tsv.gz
 ```
 
-The result keeps `species`/`classification` as GTDB and adds
-`ncbi_classification` (full lineage) and `ncbi_species` (canonical
-`Genus_species`). Use `ar53_metadata.tsv.gz` for archaea; the flag is inferred
-from the filename. Translation failures add `ncbi_error` and do not discard
-the GTDB call.
+The result keeps `classification` as the raw GTDB lineage and adds
+`ncbi_classification` (full NCBI lineage) and `ncbi_species` (canonical
+`Genus_species`, consistent with the already-converted `species`). Use
+`ar53_metadata.tsv.gz` for archaea; the flag is inferred from the filename.
+Translation failures add `ncbi_error` and do not discard the GTDB call.
 
-### Name normalization and NCBI vs GTDB
+### Name normalization and NCBI basis
 
 Every layer passes its species string through `analysis/species_name.py`.
 Parsing takes the last `s__` rank from lineages, strips rank prefixes,
 accessions (`GCF_...`) and GTDB disambiguation suffixes (`Campylobacter_D
 jejuni` → `Campylobacter_jejuni`), maps `sp.`/`spp.`/placeholders to
 `Unknown`, emits `Genus_species`, and keeps trailing strain/subspecies detail
-in `strain` (`species_raw` preserves the original string).
+in `strain` (`species_raw` preserves the original tool string).
 
-This is string canonicalization, **not a taxonomy synonym translator**: there
-is no built-in NCBI↔GTDB synonym table. Labels come from each layer's own
-database:
+gside uses **NCBI taxon naming as the common basis across every tier**:
 
-- marker: species keys in `marker_rules.yaml` (curated names, including
-  deliberate genus labels such as `Shigella` and `Salmonella`);
-- ani / mash: `<db>/metadata.tsv` (or `taxa_map.tsv`) reference→species column;
-- sourmash: the last `;`-delimited rank in `<db>/lineages.csv`;
-- gtdbtk: the last `s__` rank of the GTDB lineage.
+- marker: species keys in `marker_rules.yaml`; the bundled `default` database
+  uses current NCBI taxon names (including deliberate genus labels such as
+  `Shigella` and `Salmonella` and the NCBI species group
+  `Bacillus_cereus_group`). The bundled `cpin` extension keeps its
+  CPIN identification-network/reporting labels as NCBI taxa where applicable
+  (for example the current NCBI species `Borreliella_burgdorferi` instead of
+  the older `Borrelia_burgdorferi`, while genera/families and `Aeromonas_*`
+  target labels remain);
+- ani: `<db>/metadata.tsv` (or `taxa_map.tsv`) reference→species column
+  (the bundled panel uses NCBI assembly organism names; all 78 canonical
+  labels match current NCBI scientific names as of 2026-12-23);
+- mash: the reference ID in the RefSeq sketch (`Genus_species_GCF_...`,
+  NCBI/RefSeq-derived snapshot), or `metadata.tsv`/`taxa_map.tsv` when
+  supplied. Current NCBI renames are applied to legacy sketch IDs (for example
+  `Haemophilus_parainfluenzae_...` → `Parahaemophilus_parainfluenzae`);
+- sourmash: the last `;`-delimited rank in `<db>/lineages.csv` (GTDB rs226);
+  GTDB→NCBI species differences are converted using the bundled R226
+  crosswalk before canonicalization; `gather_partition[].species` and
+  `species` are NCBI labels, and `species_raw` preserves the raw GTDB label;
+- gtdbtk: the last `s__` rank of the GTDB lineage; GTDB→NCBI differences are
+  converted using the bundled R232 crosswalk (release chosen from
+  `database.version`); `species` is the NCBI label, `species_raw` preserves
+  the raw GTDB species string, and `classification` keeps the full raw GTDB
+  lineage.
 
-Known nomenclature differences therefore stay visible: GTDB R232 reports
-*Clostridium perfringens* as `Sarcina_perfringens` and the *B. pseudomallei*
-clade as `Burkholderia_mallei`, while marker/ANI data use
-`Clostridium_perfringens` / `Burkholderia_pseudomallei`. `verdict.supporting`
-and `verdict.agreement` compare canonical labels exactly, so such spelling
-differences reduce agreement rather than being auto-aliased. Use
-`--gtdbtk-ncbi-metadata` when NCBI names are required from GTDB-Tk.
+The bundled conversion tables are compact difference maps derived from the
+official GTDB R226/R232 `gtdb_to_ncbi`/`gtdb_vs_ncbi` NCBI majorities, plus
+current NCBI renames (`Mycoplasmoides_pneumoniae`, `Parahaemophilus
+parainfluenzae`, `Borreliella_burgdorferi`). Thus sourmash and GTDB-Tk no
+longer disagree with marker/ANI on NCBI/GTDB synonyms such as GTDB
+`Sarcina perfringens` / NCBI `Clostridium perfringens`:
+GTDB `Sarcina perfringens` becomes `Clostridium_perfringens` and GTDB
+`Burkholderia mallei` becomes `Burkholderia_pseudomallei`, so
+`verdict.supporting` and `verdict.agreement` compare like with like. Taxa with
+no NCBI-majority equivalent fall back to the ordinary normalized GTDB label
+(placeholders still become `Unknown`).
+
+One biological exception cannot be solved by name conversion: GTDB merges
+*Shigella* into *Escherichia coli* (its R226/R232 species trees have no
+`Shigella` species), so a Shigella genome classified by sourmash or GTDB-Tk
+reports `Escherichia_coli`. Marker rules and the RefSeq ANI/mash references
+retain NCBI `Shigella`/`Shigella_*` labels. gside does not rewrite a GTDB
+call from marker evidence alone; when methods disagree across that pair,
+arbitration records scope `complex` with
+`ambiguity_reason: same_genomic_species_complex` while raw GTDB provenance
+stays in `species_raw`/`classification`.
 
 ### Performance defaults
 

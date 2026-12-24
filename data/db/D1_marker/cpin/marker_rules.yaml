@@ -9,12 +9,13 @@ rules:
   min_identity: 93
   note: Genus rule from B. abortus 2308 (BP26/OMP28 + Omp25; DK47_RS01655/RS05110).
     Classical genus targets; human-pathogenic species share >95% identity here.
-- species: Borrelia_burgdorferi
+- species: Borreliella_burgdorferi
   genes: [flab, ospa]
   min_hits: 2
   min_identity: 93
   note: B. burgdorferi sensu lato (B31 reference; flagellin FlaB + OspA).
     OspA varies across genospecies; 93 keeps the broad sensu-lato call.
+    Current NCBI name for B31 is Borreliella burgdorferi (formerly Borrelia burgdorferi).
 - species: Yersinia_pseudotuberculosis
   genes: [inv-yptb, virf]
   min_hits: 2
