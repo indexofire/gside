@@ -153,6 +153,54 @@ class TestMarkerSeeding:
         assert db.ensure_marker_seed(root)
         assert db.ensure_marker_seed(root) == []
 
+    def test_seed_refreshes_stale_bundled_database(self, tmp_path: Path, monkeypatch) -> None:
+        bundle = _fake_bundle(tmp_path)
+        (bundle / "D1_marker" / "default" / "nested").mkdir()
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", bundle)
+        root = tmp_path / "root"
+        assert db.ensure_marker_seed(root)
+        target = root / "D1_marker" / "default" / "marker_rules.yaml"
+        target.write_text("stale\n")
+        assert db.ensure_marker_seed(root) == ["default"]
+        assert target.read_text() != "stale\n"
+        assert db.ensure_marker_seed(root) == []
+
+    def test_seed_skips_non_directory_target(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
+        root = tmp_path / "root"
+        target = root / "D1_marker" / "default"
+        target.parent.mkdir(parents=True)
+        target.write_text("not a directory\n")
+        seeded = db.ensure_marker_seed(root)
+        assert seeded == ["cpin"]
+        assert target.is_file()
+
+    def test_seed_refresh_swallows_copy_errors(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
+        root = tmp_path / "root"
+        assert db.ensure_marker_seed(root)
+        target = root / "D1_marker" / "default" / "marker_rules.yaml"
+        target.write_text("stale\n")
+
+        def boom(*args, **kwargs):
+            raise OSError("read-only filesystem")
+
+        monkeypatch.setattr(db.shutil, "copy2", boom)
+        assert db.ensure_marker_seed(root) == []
+        assert target.read_text() == "stale\n"
+
+    def test_seed_refresh_swallows_comparison_errors(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
+        root = tmp_path / "root"
+        assert db.ensure_marker_seed(root)
+
+        def boom(*args, **kwargs):
+            raise OSError("unreadable")
+
+        monkeypatch.setattr(db, "_seed_needs_refresh", boom)
+        monkeypatch.setattr(db.shutil, "copy2", boom)
+        assert db.ensure_marker_seed(root) == []
+
     def test_seed_without_bundle_creates_nothing(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setattr(db, "BUNDLED_DB_ROOT", tmp_path / "absent")
         root = tmp_path / "root"
@@ -202,6 +250,21 @@ class TestDefaultMarkerDbSeeding:
         assert database.root == root / "D1_marker" / "default"
         assert database.name == "species_markers_v2"
         assert (database.root / "markers.fasta").is_file()
+
+
+class TestDefaultMarkerDbRefresh:
+    def test_stale_default_marker_db_is_refreshed(self, tmp_path, monkeypatch) -> None:
+        from gside import config
+        from gside.marker_db import default_marker_db
+
+        root = tmp_path / "root"
+        monkeypatch.setattr(config, "SPECIES_DB_DIR", root)
+        monkeypatch.setattr(db, "BUNDLED_DB_ROOT", _fake_bundle(tmp_path))
+        assert default_marker_db().name == "species_markers_v2"
+        rules = root / "D1_marker" / "default" / "marker_rules.yaml"
+        rules.write_text("stale\n")
+        assert default_marker_db().name == "species_markers_v2"
+        assert "Default" in rules.read_text()
 
 
 class TestIdentifyMultigeneSeeding:

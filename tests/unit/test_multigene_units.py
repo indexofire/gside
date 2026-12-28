@@ -597,21 +597,32 @@ def _pick(*genes: str | tuple[str, float]) -> str:
 
 class TestRuleDesign:
     def test_shigella_species_rules_upgrade_the_genus_call(self):
-        # Genus signature alone stays at genus level; a species determinant
-        # (rfc / wbgZ / sb1_wzx) upgrades the call via priority_over.
+        # Genus signature alone stays at genus level; a ShigaTyper species
+        # group determinant upgrades the call via priority_over.
         assert _pick("uida", "ipah") == "Shigella"
         assert _pick("uida", "ipah", "rfc") == "Shigella_flexneri"
-        assert _pick("uida", "ipah", "wbgz", "sonnei_psuk") == "Shigella_sonnei"
         assert _pick("uida", "ipah", "sb1_wzx") == "Shigella_boydii"
-        # require 语义：O-抗原特异基因在场而属锚（uidA+ipaH）缺席时，
+        assert _pick("ipah", "sf6_wzx") == "Shigella_flexneri"
+        assert _pick("ipah", "ss_methylase", "cada") == "Shigella_sonnei"
+        assert _pick("ipah", "sb1_wzx", "heparinase") == "Shigella_boydii"
+        assert _pick("ipah", "sd7_wzx") == "Shigella_dysenteriae"
+        assert _pick("ipah", "sd11_wzx") == "Shigella_dysenteriae"
+        # require 语义：O-抗原特异基因在场而 ipaH 锚缺席时，
         # 种级规则永不触发（与沙门菌 require:[inva] 同型防线）。
         assert _pick("rfc", "rfbe", "rfbi") == "Unknown"
         assert _pick("sb1_wzx", "sb1_wzy", "sd1_wzx") == "Unknown"
         assert _pick("uida", "rfc", "rfbe") == "Unknown"
-        # lacY-positive keeps the call E. coli: every Shigella rule is
-        # lacY-negative (exclude_genes) so EIEC never fires Shigella.
+        # lacY-positive weakens sonnei's 3-marker quorum but still does not
+        # suppress a species-level O-antigen call; the genus fallback keeps
+        # the EIEC guard so uidA+ipaH+lacY alone stays E. coli.
         assert _pick("uida", "ipah", "lacy") == "Escherichia_coli"
-        assert _pick("uida", "ipah", "rfc", "lacy") == "Escherichia_coli"
+        assert _pick("uida", "ipah", "rfc", "lacy") == "Shigella_flexneri"
+        assert _pick("uida", "ipah", "lacy", "sb1_wzx") == "Shigella_boydii"
+        assert _pick("uida", "ipah", "lacy", "sb9_wzx") == "Shigella_boydii"
+        assert _pick("uida", "ipah", "lacy", "sb15_wzx") == "Shigella_boydii"
+        # cadA is shared by some S. dysenteriae; sonnei needs its 3-marker
+        # quorum (ipaH + two S. sonnei markers), so dysenteriae still wins.
+        assert _pick("ipah", "cada", "sd12_wzx") == "Shigella_dysenteriae"
 
     def test_shigella_species_rules_ship(self):
         rules = {rule["species"]: rule for rule in _load_rules()}
@@ -630,7 +641,22 @@ class TestRuleDesign:
         ):
             rule = rules[species]
             assert rule["priority_over"] == ["Shigella", "Escherichia_coli"]
-            assert "lacy" in [gene.lower() for gene in rule.get("exclude_genes", [])]
+            assert rule["require"] == ["ipah"]
+            assert rule["min_coverage"] == 50
+            assert rule["min_identity"] == (85 if species == "Shigella_sonnei" else 80)
+            assert "lacy" not in [gene.lower() for gene in rule.get("exclude_genes", [])]
+            assert "exclude_genes_unless" not in rule
+        # Minimal complement: only the group-level markers the old DB lacked,
+        # not a copy of the 95-marker serotype panel.
+        assert {"sf6_wzx", "rfc", "rfbe", "rfbi"} <= set(rules["Shigella_flexneri"]["genes"])
+        assert {"ss_methylase", "cada", "wbgz", "sonnei_psuk"} <= set(
+            rules["Shigella_sonnei"]["genes"]
+        )
+        assert {"sb13_wzx", "sb16_wzx", "heparinase"} <= set(rules["Shigella_boydii"]["genes"])
+        assert {"sd5_wzx", "sd7_wzx", "sd11_wzx"} <= set(rules["Shigella_dysenteriae"]["genes"])
+        for marker in ("sf_wzx", "sf_wzy", "sf6_wzy", "ss_wzx", "ss_wzy", "sb13_wzy", "wbam"):
+            assert all(marker not in rule["genes"] for rule in rules.values())
+        assert "lacy" in [gene.lower() for gene in rules["Shigella"].get("exclude_genes", [])]
 
     def test_shigella_call_notes_point_to_gspec(self, monkeypatch, tmp_path):
         monkeypatch.setattr(

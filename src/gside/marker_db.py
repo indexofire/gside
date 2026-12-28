@@ -180,6 +180,20 @@ class MarkerDatabase:
                                 errors.append(
                                     f"{prefix}.require references gene not in genes: {gene}"
                                 )
+                    exclude_unless = rule.get("exclude_genes_unless", [])
+                    if not isinstance(exclude_unless, list):
+                        errors.append(f"{prefix}.exclude_genes_unless must be a list")
+                    else:
+                        for gene in exclude_unless:
+                            if not isinstance(gene, str) or not gene:
+                                errors.append(
+                                    f"{prefix}.exclude_genes_unless contains an invalid name"
+                                )
+                            elif gene.lower() not in {str(g).lower() for g in rule_genes}:
+                                errors.append(
+                                    f"{prefix}.exclude_genes_unless references gene not in"
+                                    f" genes: {gene}"
+                                )
 
         if not errors and not genes:
             errors.append("markers.fasta contains no marker sequences")
@@ -245,13 +259,12 @@ def default_marker_db(path: str | Path | None = None) -> MarkerDatabase:
     from gside.config import SPECIES_DB_DIR
 
     d1_default = SPECIES_DB_DIR / "D1_marker" / "default"
-    if not d1_default.is_dir():
-        # Fresh install: the root is the (empty) user data dir, and the wheel
-        # carries D1_marker as a seed for exactly this root — materialize it
-        # so marker mode works before any `gside db setup`.
-        from gside.db import ensure_marker_seed
+    # Fresh installs have an empty root and upgrades may leave an older
+    # materialized seed; materialize/refresh the bundled D1_marker copy before
+    # reading it so marker mode works before any `gside db setup`.
+    from gside.db import ensure_marker_seed
 
-        ensure_marker_seed(SPECIES_DB_DIR)
+    ensure_marker_seed(SPECIES_DB_DIR)
     db = MarkerDatabase.from_path(d1_default)
     return MarkerDatabase(
         root=db.root,

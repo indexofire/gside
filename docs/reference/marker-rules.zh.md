@@ -25,6 +25,8 @@ rules:
     min_coverage: <float>           # 可选：最低覆盖率 %（默认 60）
     exclude_genes:                  # 可选：排除守卫
       - <cross_reactive_gene>
+    exclude_genes_unless:           # 可选：豁免排除守卫的阳性标记
+      - <exemption_marker>
     note: <str>                     # 可选：注释（文档性）
     co_detect_note: <str>           # 可选：共检出说明（文档性）
 ```
@@ -68,6 +70,16 @@ rules:
   # 无排除：jejuni 基因组天然含 ceuE 同源体
 ```
 
+### exclude_genes_unless
+
+`exclude_genes` 的可选阳性标记豁免：列出的基因若出现在本规则命中基因中
+（按本规则的一致性/覆盖率阈值判定），则解除排除守卫。每个条目都必须
+出现在 `genes` 中（由 `gside db check` 校验）。
+
+当列出的阳性标记存在时，可解除某条规则的排除守卫。内置志贺菌种级规则
+现使用 ShigaTyper O-抗原群级标记，不再依赖 lacY 排除；该字段仍可用于需要
+阳性标记例外的自定义或近缘种规则。
+
 ### min_coverage
 
 基因计入本规则所需的最低 query 覆盖率（默认 60，与全局门槛一致）。
@@ -98,11 +110,15 @@ rules:
 
 `priority_over` 引擎支持（命中的 priority 物种会压制非 priority 物种）。四条志贺菌
 种级规则（`Shigella_flexneri`、`Shigella_sonnei`、`Shigella_dysenteriae`、
-`Shigella_boydii`）使用 `priority_over: [Shigella, Escherichia_coli]` 与
-`require: [uida, ipah]`：种级决定因子（如 `rfc`、`wbgZ`、`sb1_wzx`）会升级属级
-判定——且 O-抗原决定因子单独在场、缺少 uidA+ipaH 属锚时永不触发种级判定——
-而单纯的 `uidA+ipaH` 仍停留在 `Shigella` 属级；所有志贺菌规则均为 lacY 阴性
-（`exclude_genes: [lacy]`），EIEC 不会触发志贺菌判定。
+`Shigella_boydii`）使用 `priority_over: [Shigella, Escherichia_coli]`，要求
+`ipaH` 锚，并匹配 ShigaTyper 群级标记的最小补充集（`Sf6_wzx` + rfc/rfbE/rfbI；
+`Ss_methylase`/`cadA` + `wbgZ`/假尿苷激酶；Sd wzx/wzy + `Sd1_rfp`/`rfpB`；
+Sb wzx/wzy + `heparinase`），阈值 80% 一致性 / 50% 覆盖率（sonnei 的三标记
+法定数使用 85%）。血清型子规则与 POAC 标记仍留在 gspec `shi_sero`，gside
+只维护群级缺口。单纯的 `uidA+ipaH` 仍停留在 `Shigella`
+属级。种级 O-抗原规则不排除 lacY，因此天然 lacY 阳性血清型（如鲍氏 9/15 型）
+会像 gspec `shi_sero` 一样判到种；属级回退保留 `exclude_genes: [lacy]`，使无群级
+标记的 EIEC 仍归大肠杆菌。
 
 ## 跨物种共检出与仲裁 {: #cross-species-arbitration }
 
@@ -118,6 +134,7 @@ rules:
 3. **排除守卫**——当 `exclude_genes` 中的交叉反应基因在全局下限被检出时，
    即使规则自身标记通过，该规则也被抑制（如 hipo/cadf 抑制大肠弯曲菌；
    所有志贺菌种级规则均为 lacY 阴性，EIEC 仍归大肠杆菌）。
+   `exclude_genes_unless` 列出的阳性标记也命中时可解除该守卫。
 4. **优先级**——候选规则声明 `priority_over` 时，无论得分高低都压制所列
    物种（鼻疽 BimA(Bm) 压制类鼻疽；志贺菌种级压制志贺菌属/大肠杆菌；
    邦戈尔沙门菌压制肠道沙门菌）。优先级是解决共享标记竞争的标准手段。

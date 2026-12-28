@@ -88,6 +88,25 @@ class TestResolveDb:
         assert choice.name == "default"
         assert choice.path == tmp_path / "D2_ani" / "default"
 
+    def test_default_marker_refreshes_stale_seed(self, tmp_path, monkeypatch):
+        from gside import config
+        from gside import db as dbmod
+
+        bundled = tmp_path / "bundled" / "D1_marker" / "default"
+        bundled.mkdir(parents=True)
+        (bundled / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nACGT\n")
+        (bundled / "marker_rules.yaml").write_text("rules:\n- species: Fresh\n  genes: [g1]\n")
+        monkeypatch.setattr(dbmod, "BUNDLED_DB_ROOT", tmp_path / "bundled")
+        root = tmp_path / "root"
+        stale = root / "D1_marker" / "default"
+        stale.mkdir(parents=True)
+        (stale / "markers.fasta").write_text(">gside|db=test|gene=g1|acc=t|func=primary\nAAAA\n")
+        (stale / "marker_rules.yaml").write_text("rules:\n- species: Stale\n  genes: [g1]\n")
+        monkeypatch.setattr(config, "SPECIES_DB_DIR", root)
+        choice = resolve_db("marker", "default")
+        assert choice.path == stale
+        assert "Fresh" in (stale / "marker_rules.yaml").read_text()
+
     def test_unknown_name_lists_available(self, tmp_path, monkeypatch):
         from gside import config
 

@@ -263,6 +263,11 @@ def resolve_db(mode: str, value: str, root: str | Path | None = None) -> DbChoic
             raise ValueError(f"{candidate} is not a valid {mode} database")
         return DbChoice(mode=mode, name=candidate.name, path=candidate.resolve())
 
+    if mode == "marker" and raw in (DEFAULT_NAME, "cpin") and root is None:
+        from gside.db import ensure_marker_seed
+
+        ensure_marker_seed(base)
+
     if raw == DEFAULT_NAME:
         path = tier / DEFAULT_NAME
         return DbChoice(mode=mode, name=DEFAULT_NAME, path=path, ready=layout_valid(mode, path))

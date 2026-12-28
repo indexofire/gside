@@ -152,14 +152,13 @@ def _expand_extends(
 
 
 def _ensure_default_marker_db() -> None:
-    """Materialize the wheel-bundled marker DB when the default D1 is absent.
+    """Materialize or refresh the wheel-bundled marker DB at the default D1.
 
     The default-path constants below point at ``<root>/D1_marker/default``;
     on a fresh install that root is the empty user data dir, so the wheel
-    seed is copied in before the rules/fasta are read.
+    seed is copied in before the rules/fasta are read, and stale managed
+    copies are refreshed after upgrades.
     """
-    if _MARKER_RULES.is_file():
-        return
     from gside.db import ensure_marker_seed
 
     # _MARKER_RULES = <root>/D1_marker/default/marker_rules.yaml -> root.
@@ -415,6 +414,7 @@ def _rule_match(
     min_id = rule.get("min_identity", _HIGH_CONF)
     min_cov = rule.get("min_coverage", _MIN_COVERAGE)
     exclude = [g.lower() for g in rule.get("exclude_genes", [])]
+    exclude_unless = {str(g).lower() for g in rule.get("exclude_genes_unless", [])}
 
     matched: list[str] = []
     identities: list[float] = []
@@ -431,7 +431,13 @@ def _rule_match(
             identities.append(max(hit["identity"] for hit in passing))
 
     # Exclusions keep the global detection threshold (identity + coverage).
-    excluded_present = [g for g in exclude if g in significant]
+    # ``exclude_genes_unless`` waives the guard when one of its positive
+    # markers also reaches this rule's thresholds (e.g. S. boydii 9/15 are
+    # naturally lacY-positive, so Sb9_wzx/Sb15_wzx exempt them from the
+    # EIEC lacY guard).
+    excluded_present = (
+        [] if exclude_unless & set(matched) else [g for g in exclude if g in significant]
+    )
     return matched, excluded_present, identities
 
 

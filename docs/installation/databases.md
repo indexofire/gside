@@ -97,7 +97,9 @@ error.
 
 `-d marker` and `-d marker:cpin` both materialize the bundled marker
 databases (`default` + `cpin`) into the database root from the wheel or, in a
-source checkout, the repo's `data/db`; any missing bundled sibling is copied.
+source checkout, the repo's `data/db`; any missing bundled sibling is copied
+and mismatched managed `default`/`cpin` files are refreshed so upgrades pick up
+rule changes automatically.
 `-d all` installs `ani` + `mash` only. The sourmash GTDB database
 (~3.9GB) is never included in `all`; run `gside db setup -d sourmash`
 separately to provision it.

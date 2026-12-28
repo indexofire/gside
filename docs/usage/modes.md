@@ -36,7 +36,7 @@ explicit combination (for example `-m marker+mash`).
 ### Principle
 
 The marker BLAST uses `-word_size 20` (validated on 764 genomes with no verdict/gene-set differences) and auto-tunes to `-t 8` for one input or `-t 2` with `-j` jobs for multi-file batches. **FASTA**: one BLAST scan of the contigs against the markers database
-(188 sequences). **FASTQ**: gseek read screening maps reads with minimap2 by
+(199 sequences). **FASTQ**: gseek read screening maps reads with minimap2 by
 default (`-x sr` for short reads, `-x map-ont` for long; `GSIDE_READ_ALIGNER`
 can select `bwa-mem2` or `bowtie2` instead), and each gene's breadth is the
 union of the reference intervals covered by its primary alignments, divided by
@@ -74,7 +74,9 @@ genes are not assembled first, so a read set is never turned into contigs.
 ### Cross-Reaction Guards
 
 - **exclude_genes**: exclusion rules prevent near-relative misidentification
-  (e.g., C.jejuni vs C.coli)
+  (e.g., C.jejuni vs C.coli); `exclude_genes_unless` lists positive markers
+  that waive the guard (e.g., *S. boydii* 9/15 are naturally lacY-positive, so
+  `sb9_wzx`/`sb15_wzx` exempt the lacY guard for that serotype pair only)
 - **tlh near-relative guard**: single-gene <90% hit → suppressed to Unknown
   (V.alginolyticus case study)
 - **coverage gate**: global ≥60% (prevents short-HSP high-identity false fires)

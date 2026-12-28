@@ -5,7 +5,7 @@ bundled **marker** layer) and is materialized into the runtime database root
 (default `~/.local/share/gside/db/D1_marker/`). It powers the default
 `-m marker` identification and ships **two databases**:
 
-- `default` — 48 rules over 188 curated marker sequences;
+- `default` — 48 rules over 199 curated marker sequences;
 - `cpin` — 34 additional CPIN rules over 62 sequences, declaring
   `extends: default`, so selecting `-d cpin` runs both databases together.
 
@@ -17,9 +17,18 @@ example `Mycoplasmoides_pneumoniae` and `Parahaemophilus_parainfluenzae`; the
 `cpin` extension intentionally retains its identification-network/reporting
 labels).
 Sub-species typing is gspec's job — the V. cholerae O1/O139 serogroup database
-lives there (`gspec screen --db vc_serogroup`). Shigella follows the same rule:
-gside reports the **genus** `Shigella` only (uidA+ipaH, lacY-negative) and adds
-a note pointing at gspec for species/serotype discrimination.
+lives there (`gspec screen --db vc_serogroup`). Shigella follows the same pattern:
+gside reports a species (`Shigella_flexneri`, `Shigella_sonnei`,
+`Shigella_dysenteriae`, `Shigella_boydii`) from a minimal complement of
+ShigaTyper group markers (`Sf6_wzx`, `Ss_methylase`/`cadA`,
+`Sb13`/`Sb16` wzx/`heparinase`, `Sd5`/`Sd7`/`Sd11` wzx, and the split `ipaH`
+fragments) anchored by `ipaH`; otherwise it falls back to the `Shigella` genus
+(uidA+ipaH, lacY-negative) and points at gspec for serotype typing. Serotype
+sub-rules/POAC markers stay in gspec `shi_sero`, so the two databases are
+complementary rather than duplicate. Species-level O-antigen rules do not
+exclude lacY, matching gspec's resolution for naturally lacY-positive serotypes
+such as *S. boydii* 9/15; lacY only guards the genus fallback so EIEC without a
+group marker stays *E. coli*.
 
 For a user-provided marker database, see
 [Custom marker databases](custom-databases.md). The algorithm is the same;
@@ -29,7 +38,7 @@ only the FASTA/rules change.
 
 | Database | Directory | Rules | Marker sequences | Scope |
 |---|---|---|---|---|
-| `default` | `D1_marker/default` | 48 | 188 | Common enteric, respiratory and natural-focus pathogens |
+| `default` | `D1_marker/default` | 48 | 199 | Common enteric, respiratory and natural-focus pathogens |
 | `cpin` | `D1_marker/cpin` | 34 | 62 | CPIN select agents, uncommon bacteria, and 13 fungal ITS barcodes |
 
 `cpin` is additive, not a replacement: its `metadata.yaml` declares
@@ -66,7 +75,7 @@ against ANI methods.
 
 | Role | Meaning | `default` | `cpin` |
 |---|---|---|---|
-| `primary` | Species-defining marker; a rule's `genes` draw from these | 139 | 48 |
+| `primary` | Species-defining marker; a rule's `genes` draw from these | 150 | 48 |
 | `confirm` | Corroborating evidence reported alongside the verdict | 26 | 4 |
 | `typing` | Subtype/toxin-type reporting (e.g. BoNT serotypes) | 3 | 0 |
 | `virulence` | Virulence/toxigenicity reporting; never gates the species call | 2 | 0 |
@@ -74,7 +83,7 @@ against ANI methods.
 
 ## Gene inventory
 
-### default database (188 sequences)
+### default database (199 sequences)
 
 | Gene | Role | Reference |
 |---|---|---|
@@ -86,6 +95,7 @@ against ANI methods.
 | `bontd` | primary | X54254.1:1-3870 botulinum neurotoxin type D [Clostridium botulinum] |
 | `bontf` | primary | NZ_CP013710.1:158109-161942 botulinum neurotoxin subtype F5 [Clostridium botulinum F634] |
 | `btub-yp` | primary | NC_003143.1:4391024-4392901 TonB-dependent vitamin B12 receptor BtuB, chromosomal marker [Yersinia pestis CO92] |
+| `cada` | primary | ShigaTyper:ShigellaRef5 cadA [Shigella] |
 | `cadf` | primary | GCF_000009085.1 cadf [Campylobacter jejuni] |
 | `caf1` | primary | X13880.1 F1 capsule antigen caf1 [Yersinia pestis] |
 | `ceue` | primary | GCF_009730395.1 ceue [Campylobacter coli] |
@@ -103,11 +113,14 @@ against ANI methods.
 | `gyrb-cf` | primary | GCF_011064845.1:G4551_RS00020 ref locus |
 | `gyrb-mp` | primary | NZ_LR214945.1:810714-812666 DNA topoisomerase subunit B, second chromosomal marker [Mycoplasmoides pneumoniae NCTC10119] |
 | `gyrb-ps` | primary | AB015801.1 DNA gyrase subunit B [Plesiomonas shigelloides] |
+| `heparinase` | primary | ShigaTyper:ShigellaRef5 heparinase [Shigella] |
 | `hipo` | primary | GCF_000009085.1 hipo [Campylobacter jejuni] |
 | `hly` | primary | M24199.1 listeriolysin O hly [Listeria monocytogenes] |
 | `hpd` | primary | U32723.1 hemoglobin-binding protein D [Haemophilus influenzae] |
 | `inva` | primary | M90846.1 invasion protein A [Salmonella enterica] |
 | `ipah` | primary | NC_004851.1:182187-182294 invasion plasmid antigen H ipaH conserved amplicon [Shigella flexneri] |
+| `ipah` | primary | ShigaTyper:ipaH_c:1-640 ShigaTyper ipaH_c 1-640 [Shigella] |
+| `ipah` | primary | ShigaTyper:ipaH_c:641-780 ShigaTyper ipaH_c 641-780 [Shigella] |
 | `is1081` | primary | PZ498641.1 IS1081 family transposase fragment (300bp); MTBC 96/100 at 95%, non-TB Mycobacterium 2/43 (MTBC members) |
 | `is6110` | primary | cpin-build insertion sequence IS6110 [GCF_000195955.2] |
 | `isph-cdf` | primary | NZ_CP076401.1:1943117-1943956 4-hydroxy-3-methylbut-2-enyl diphosphate reductase IspH, second chromosomal marker [Clostridioides difficile CD6] |
@@ -141,10 +154,12 @@ against ANI methods.
 | `sb11_wzy` | primary | ShigaTyper ShigellaRef5 Sb11_wzy [Shigella boydii] |
 | `sb12_wzx` | primary | ShigaTyper ShigellaRef5 Sb12_wzx [Shigella boydii] |
 | `sb12_wzy` | primary | ShigaTyper ShigellaRef5 Sb12_wzy [Shigella boydii] |
+| `sb13_wzx` | primary | ShigaTyper:ShigellaRef5 Sb13_wzx [Shigella] |
 | `sb14_wzx` | primary | ShigaTyper ShigellaRef5 Sb14_wzx [Shigella boydii] |
 | `sb14_wzy` | primary | ShigaTyper ShigellaRef5 Sb14_wzy [Shigella boydii] |
 | `sb15_wzx` | primary | ShigaTyper ShigellaRef5 Sb15_wzx [Shigella boydii] |
 | `sb15_wzy` | primary | ShigaTyper ShigellaRef5 Sb15_wzy [Shigella boydii] |
+| `sb16_wzx` | primary | ShigaTyper:ShigellaRef5 Sb16_wzx [Shigella] |
 | `sb16_wzy` | primary | ShigaTyper ShigellaRef5 Sb16_wzy [Shigella boydii] |
 | `sb17_wzx` | primary | ShigaTyper ShigellaRef5 Sb17_wzx [Shigella boydii] |
 | `sb17_wzy` | primary | ShigaTyper ShigellaRef5 Sb17_wzy [Shigella boydii] |
@@ -174,6 +189,7 @@ against ANI methods.
 | `sbprov_wzy` | primary | ShigaTyper ShigellaRef5 SbProv_wzy [Shigella boydii] |
 | `sd10_wzx` | primary | ShigaTyper ShigellaRef5 Sd10_wzx [Shigella dysenteriae] |
 | `sd10_wzy` | primary | ShigaTyper ShigellaRef5 Sd10_wzy [Shigella dysenteriae] |
+| `sd11_wzx` | primary | ShigaTyper:ShigellaRef5 Sd11_wzx [Shigella] |
 | `sd12_wzx` | primary | ShigaTyper ShigellaRef5 Sd12_wzx [Shigella dysenteriae] |
 | `sd12_wzy` | primary | ShigaTyper ShigellaRef5 Sd12_wzy [Shigella dysenteriae] |
 | `sd13_wzx` | primary | ShigaTyper ShigellaRef5 Sd13_wzx [Shigella dysenteriae] |
@@ -191,8 +207,10 @@ against ANI methods.
 | `sd3_wzy` | primary | ShigaTyper ShigellaRef5 Sd3_wzy [Shigella dysenteriae] |
 | `sd4_wzx` | primary | ShigaTyper ShigellaRef5 Sd4_wzx [Shigella dysenteriae] |
 | `sd4_wzy` | primary | ShigaTyper ShigellaRef5 Sd4_wzy [Shigella dysenteriae] |
+| `sd5_wzx` | primary | ShigaTyper:ShigellaRef5 Sd5_wzx [Shigella] |
 | `sd6_wzx` | primary | ShigaTyper ShigellaRef5 Sd6_wzx [Shigella dysenteriae] |
 | `sd6_wzy` | primary | ShigaTyper ShigellaRef5 Sd6_wzy [Shigella dysenteriae] |
+| `sd7_wzx` | primary | ShigaTyper:ShigellaRef5 Sd7_wzx [Shigella] |
 | `sd8_wzx` | primary | ShigaTyper ShigellaRef5 Sd8_wzx [Shigella dysenteriae] |
 | `sd8_wzy` | primary | ShigaTyper ShigellaRef5 Sd8_wzy [Shigella dysenteriae] |
 | `sd9_wzx` | primary | ShigaTyper ShigellaRef5 Sd9_wzx [Shigella dysenteriae] |
@@ -202,9 +220,11 @@ against ANI methods.
 | `sdprove_wzx` | primary | ShigaTyper ShigellaRef5 SdProvE_wzx [Shigella dysenteriae] |
 | `sdprove_wzy` | primary | ShigaTyper ShigellaRef5 SdProvE_wzy [Shigella dysenteriae] |
 | `sera-hpi` | primary | NZ_CP065991.1:1996188-1997420 phosphoglycerate dehydrogenase SerA, second chromosomal marker [Parahaemophilus parainfluenzae FDAARGOS_1000] |
+| `sf6_wzx` | primary | ShigaTyper:ShigellaRef5 Sf6_wzx [Shigella] |
 | `sonnei_psuk` | primary | GCF_002950395.1:595851-596792 pseudouridine kinase [Shigella sonnei] |
 | `speb` | primary | GCF_000006785.1 speb [Streptococcus pyogenes] |
 | `spi-yp` | primary | NC_003143.1:1900484-1901470 sugar phosphate isomerase/epimerase, chromosomal species anchor [Yersinia pestis CO92] |
+| `ss_methylase` | primary | ShigaTyper:ShigellaRef5 Ss_methylase [Shigella] |
 | `ssav` | primary | NC_003197.2:1493647-1495692 SPI-2 type III secretion system apparatus protein SsaV [Salmonella enterica Typhimurium LT2] |
 | `ssec` | primary | NC_003197.2:1484988-1486442 SPI-2 type III secretion system translocon protein SseC [Salmonella enterica Typhimurium LT2] |
 | `tcda` | primary | M30307.1 toxin A tcdA [Clostridioides difficile] |
@@ -322,7 +342,7 @@ against ANI methods.
 | `rpob-francisella_tularensis` | control | rpoB window [GCF_000833335.1; AW21_RS02655] |
 | `16s-rickettsiaceae` | primary | PV716478.1 — Rickettsia rickettsii 16S rRNA family barcode (1427bp; PV716478.1) |
 | `16s-anaplasmataceae` | primary | AF147752.2 — Ehrlichia chaffeensis 16S rRNA family barcode (1435bp; AF147752.2) |
-| `bena-aspergillus` | confirm | PZ612096.1 — Aspergillus benA beta-tubulin barcode (506bp; Penicillium/Talaromyces 0/199 at 85%) |
+| `bena-aspergillus` | confirm | PZ611996.1 — Aspergillus benA beta-tubulin barcode (506bp; Penicillium/Talaromyces 0/199 at 85%) |
 | `tef1-fusarium` | confirm | QB150418.1 — Fusarium TEF1 translation elongation factor 1-alpha barcode (683bp; Trichoderma 0/87 at 85%) |
 | `mtlsu-pneumocystis` | confirm | PZ378845.1 — Pneumocystis jirovecii mtLSU rRNA barcode (255bp) |
 | `ahh1` | confirm | PZ301496.1 — hemolysin ahh1 [Aeromonas hydrophila] |
@@ -378,11 +398,11 @@ against ANI methods.
 | *Clostridium botulinum* | `bonta`, `bontb`, `bonte`, `bontc`, `bontd`, `bontf` | 1 | 80% | — |
 | *Clostridium perfringens* | `cpa` | 1 | 90% | — |
 | *Escherichia coli* | `uida`, `lacy` | 2 | 95% | — |
-| *Shigella flexneri* | `uida`, `ipah`, `rfc`, `rfbe`, `rfbi` | 3 | 95% | require `uida`, `ipah`; exclude `lacy`; priority over *Shigella*, *Escherichia coli* |
-| *Shigella sonnei* | `uida`, `ipah`, `wbgz`, `sonnei_psuk` | 3 | 95% | require `uida`, `ipah`; exclude `lacy`; priority over *Shigella*, *Escherichia coli* |
-| *Shigella dysenteriae* | `uida`, `ipah`, `rfpb`, `sd10_wzx`, `sd10_wzy`, `sd12_wzx`, `sd12_wzy`, `sd13_wzx`, `sd13_wzy`, `sd14_wzx`, `sd14_wzy`, `sd15_wzx`, `sd15_wzy`, `sd1_rfp`, `sd1_wzx`, `sd1_wzy`, `sd2_wzx`, `sd2_wzy`, `sd3_wzx`, `sd3_wzy`, `sd4_wzx`, `sd4_wzy`, `sd6_wzx`, `sd6_wzy`, `sd8_wzx`, `sd8_wzy`, `sd9_wzx`, `sd9_wzy`, `sdprove_wzx`, `sdprove_wzy`, `sdprov_wzx`, `sdprov_wzy` | 3 | 85% | require `uida`, `ipah`; exclude `lacy`; priority over *Shigella*, *Escherichia coli* |
-| *Shigella boydii* | `uida`, `ipah`, `sb11_wzx`, `sb11_wzy`, `sb12_wzx`, `sb12_wzy`, `sb14_wzx`, `sb14_wzy`, `sb15_wzx`, `sb15_wzy`, `sb16_wzy`, `sb17_wzx`, `sb17_wzy`, `sb18_wzx`, `sb18_wzy`, `sb19_wzx`, `sb19_wzy`, `sb1_wzx`, `sb1_wzy`, `sb2_wzx`, `sb2_wzy`, `sb3_wzx`, `sb3_wzy`, `sb4_wzx`, `sb4_wzy`, `sb5_wzx`, `sb5_wzy`, `sb6_wzx`, `sb6_wzy`, `sb7_wzx`, `sb7_wzy`, `sb8_wzx`, `sb8_wzy`, `sb9_wzx`, `sb9_wzy`, `sbprov_wzx`, `sbprov_wzy` | 3 | 85% | require `uida`, `ipah`; exclude `lacy`; priority over *Shigella*, *Escherichia coli* |
-| *Shigella* | `uida`, `ipah` | 2 | 95% | exclude `lacy`; priority over *Escherichia coli* |
+| *Shigella flexneri* | `ipah`, `rfc`, `rfbe`, `rfbi`, `sf6_wzx` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
+| *Shigella sonnei* | `ipah`, `ss_methylase`, `cada`, `wbgz`, `sonnei_psuk` | 3 | 85% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
+| *Shigella dysenteriae* | `ipah`, `sd1-4/6/8-10/12-15` + provisional `wzx`/`wzy`, `sd5_wzx`, `sd7_wzx`, `sd11_wzx`, `sd1_rfp`, `rfpb` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
+| *Shigella boydii* | `ipah`, `sb1-12/14-19` + provisional `wzx`/`wzy`, `sb13_wzx`, `sb16_wzx`, `heparinase` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
+| *Shigella* | `uida`, `ipah` | 2 | 80% | exclude `lacy`; coverage 50%; priority over *Escherichia coli* |
 | *Campylobacter jejuni* | `mapa`, `hipo`, `cadf` | 2 | 90% | — |
 | *Campylobacter coli* | `ceue` | 1 | 85% | exclude `hipo`, `cadf` |
 | *Mycobacterium tuberculosis* | `is6110`, `is1081` | 1 | 96% | — |
@@ -390,8 +410,8 @@ against ANI methods.
 | *Chlamydia pneumoniae* | `ompa-cp`, `ompa-cpn2` | 1 | 94% | — |
 
 Rules without an explicit coverage value use the global 60% floor. Rule-level
-overrides in `default` are 50% for *Shigella dysenteriae*/*S. boydii* and
-*Campylobacter jejuni*/*C. coli*, and 55% for *Chlamydia pneumoniae*.
+overrides in `default` are 50% for the four Shigella species, the `Shigella`
+genus, and *Campylobacter jejuni*/*C. coli*, and 55% for *Chlamydia pneumoniae*.
 
 ### cpin database (34 rules)
 

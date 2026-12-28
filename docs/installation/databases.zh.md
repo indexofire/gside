@@ -90,7 +90,8 @@ Zenodo 下载并校验 MD5。任一步骤报错时 setup 返回非零退出码�
 
 `-d marker` 与 `-d marker:cpin` 都会把随包的 marker 数据库（`default` +
 `cpin`）从 wheel 或源码仓库的 `data/db` 物化到数据库根目录；缺少任一 bundled
-成员时会补齐。`-d all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
+成员时会补齐，受管理的 `default`/`cpin` 文件内容与随包版本不一致时也会刷新，
+使升级后自动生效。`-d all` 只安装 `ani` + `mash`。sourmash GTDB 库（约 3.9GB）从不包含在
 `all` 中，需要单独执行 `gside db setup -d sourmash`。
 
 `scan -m sourmash` 优先使用 `default/gtdb-k31.rocksdb/`，不存在时回退到

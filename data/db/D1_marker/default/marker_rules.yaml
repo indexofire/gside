@@ -434,48 +434,29 @@ rules:
     to gspec.
 - species: Shigella_flexneri
   genes:
-  - uida
   - ipah
   - rfc
   - rfbe
   - rfbi
+  - sf6_wzx
   require:
-  - uida
   - ipah
-  min_hits: 3
-  min_identity: 95
-  exclude_genes:
-  - lacy
+  min_hits: 2
+  min_identity: 80
+  min_coverage: 50
   priority_over:
   - Shigella
   - Escherichia_coli
-  note: Ojha 2013 pentaplex target rfc (chromosomal). The genus signature
-    (uidA+ipaH) plus lacY-negative keeps EIEC out.
-- species: Shigella_sonnei
-  genes:
-  - uida
-  - ipah
-  - wbgz
-  - sonnei_psuk
-  require:
-  - uida
-  - ipah
-  min_hits: 3
-  min_identity: 95
-  exclude_genes:
-  - lacy
-  priority_over:
-  - Shigella
-  - Escherichia_coli
-  note: Ojha 2013 target wbgZ is plasmid-borne; plasmid-less strains fall back
-    to the Shigella genus rule.
+  note: >-
+    Shigella flexneri group markers: rfc/rfbE/rfbI cover serotypes 1-5/X/Y, Sf6_wzx covers
+    serotype 6; ipaH is the required anchor. Only the group-level markers gside lacked are
+    added (serotype resolution stays in gspec shi_sero).
 - species: Shigella_dysenteriae
   genes:
-  - uida
   - ipah
-  - rfpb
   - sd10_wzx
   - sd10_wzy
+  - sd11_wzx
   - sd12_wzx
   - sd12_wzy
   - sd13_wzx
@@ -484,7 +465,6 @@ rules:
   - sd14_wzy
   - sd15_wzx
   - sd15_wzy
-  - sd1_rfp
   - sd1_wzx
   - sd1_wzy
   - sd2_wzx
@@ -493,40 +473,45 @@ rules:
   - sd3_wzy
   - sd4_wzx
   - sd4_wzy
+  - sd5_wzx
   - sd6_wzx
   - sd6_wzy
+  - sd7_wzx
   - sd8_wzx
   - sd8_wzy
   - sd9_wzx
   - sd9_wzy
-  - sdprove_wzx
-  - sdprove_wzy
   - sdprov_wzx
   - sdprov_wzy
+  - sdprove_wzx
+  - sdprove_wzy
+  - sd1_rfp
+  - rfpb
   require:
-  - uida
   - ipah
-  min_hits: 3
-  min_identity: 85
+  min_hits: 2
+  min_identity: 80
   min_coverage: 50
-  exclude_genes:
-  - lacy
   priority_over:
   - Shigella
   - Escherichia_coli
-  note: Genus signature (uidA+ipaH, lacY-negative) plus any one of the 29 ShigaTyper serotype determinants for this species. Coverage is limited by serotype diversity/plasmid loss; otherwise the call falls back to the Shigella genus.
+  note: >-
+    Shigella dysenteriae group markers: existing Sd1-4/6/8-10/12-15 + provisional wzx/wzy
+    plus the previously missing Sd5/Sd7/Sd11 wzx and Sd1_rfp/rfpB; ipaH is the required
+    anchor.
 - species: Shigella_boydii
   genes:
-  - uida
   - ipah
   - sb11_wzx
   - sb11_wzy
   - sb12_wzx
   - sb12_wzy
+  - sb13_wzx
   - sb14_wzx
   - sb14_wzy
   - sb15_wzx
   - sb15_wzy
+  - sb16_wzx
   - sb16_wzy
   - sb17_wzx
   - sb17_wzy
@@ -554,32 +539,51 @@ rules:
   - sb9_wzy
   - sbprov_wzx
   - sbprov_wzy
+  - heparinase
   require:
-  - uida
+  - ipah
+  min_hits: 2
+  min_identity: 80
+  min_coverage: 50
+  priority_over:
+  - Shigella
+  - Escherichia_coli
+  note: >-
+    Shigella boydii group markers: existing Sb wzx/wzy panel plus the previously missing
+    Sb13/Sb16 wzx and heparinase (S. boydii 20 when Sb1_wzx is partial); ipaH is the
+    required anchor.
+- species: Shigella_sonnei
+  genes:
+  - ipah
+  - ss_methylase
+  - cada
+  - wbgz
+  - sonnei_psuk
+  require:
   - ipah
   min_hits: 3
   min_identity: 85
   min_coverage: 50
-  exclude_genes:
-  - lacy
   priority_over:
   - Shigella
   - Escherichia_coli
-  note: Genus signature (uidA+ipaH, lacY-negative) plus any one of the 35 ShigaTyper serotype determinants for this species. Coverage is limited by serotype diversity/plasmid loss; otherwise the call falls back to the Shigella genus.
+  note: >-
+    Shigella sonnei group markers: existing wbgZ/pseudouridine kinase plus Ss_methylase/cadA
+    for the O-antigen-negative form II; ipaH is the required anchor. The 85% floor keeps
+    weak shared cadA/sonnei_psuk hits from outscoring a dysenteriae call.
 - species: Shigella
   genes:
   - uida
   - ipah
   min_hits: 2
-  min_identity: 95
-  exclude_genes:
-  - lacy
+  min_identity: 80
+  min_coverage: 50
+  exclude_genes: [lacy]
   priority_over:
   - Escherichia_coli
-  note: Shigella = uidA+ / ipaH+ / lacY-negative (Lobersli 2016). EIEC is
-    lacY-positive and is called Escherichia_coli; Shigella serotyping/pathotyping
-    belongs to gspec. S. boydii/dysenteriae strains lacking ipaH fall through to
-    the species-level layers.
+  note: >-
+    Shigella genus fallback (uidA+ipaH, lacY-negative). The four species rules add only the
+    minimal ShigaTyper group markers gside lacked; serotyping belongs to gspec.
 - species: Campylobacter_jejuni
   genes:
   - mapa

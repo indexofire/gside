@@ -6,6 +6,37 @@
 
 ## [Unreleased]
 
+### Added
+
+- *Shigella* marker rules add only the minimal ShigaTyper group-level
+  complement gside lacked — `Sf6_wzx`, `Ss_methylase`/`cadA`,
+  `Sb13`/`Sb16_wzx`/`heparinase`, `Sd5`/`Sd7`/`Sd11_wzx`, and the two split
+  `ipaH` fragments (11 markers; 199 total) — instead of duplicating gspec's
+  95-marker panel/63 serotype rules. The four species rules require `ipaH`
+  and use 80/50 thresholds (sonnei 85/50, 3-marker quorum); serotype/POAC
+  resolution stays in gspec `shi_sero`. On the 478-genome local benchmark,
+  group agreement on gspec's 312 four-group positives improved from
+  276/312 (88.5%) to 312/312 (100%).
+
+### Fixed
+
+- *Shigella boydii* serotypes 9/15 are naturally lacY-positive and were
+  misreported as `Escherichia_coli` by the marker layer (e.g. GCA_002950135).
+  Added rule-level `exclude_genes_unless`: `Sb9_wzx`/`Sb15_wzx` waive the lacY
+  EIEC guard for the boydii rule (ShigaTyper checkpoint 3 exemption), while
+  the other Shigella species keep the lacY-negative EIEC guard.
+- Bundled marker seed refresh: `ensure_marker_seed` now updates managed
+  `D1_marker/default` and `cpin` files in the database root when they differ
+  from the wheel/repo seed instead of leaving a stale materialized copy after
+  an upgrade.
+- `marker_rules.yaml` validation now checks `exclude_genes_unless` references
+  rule genes.
+
+### Changed
+
+- Documented `exclude_genes_unless` and the *S. boydii* 9/15 lacY exemption in
+  the marker rules / database docs (en + zh).
+
 ## [0.2.7] - 2026-12-28
 
 ### Added

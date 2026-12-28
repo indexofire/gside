@@ -24,6 +24,8 @@ rules:
     min_identity: <float>             # optional: minimum identity % (default 90)
     exclude_genes:                    # optional: exclusion guard
       - <cross_reactive_gene>
+    exclude_genes_unless:             # optional: positive markers that
+      - <exemption_marker>            # waive the exclusion guard
     min_coverage: <float>             # optional: minimum coverage % (default 60)
     note: <str>                       # optional: documentation
     co_detect_note: <str>             # optional: documentation for
@@ -84,6 +86,19 @@ Typical usage — Campylobacter species discrimination:
   # no exclusion: jejuni genomes naturally contain ceuE homologs
 ```
 
+### exclude_genes_unless
+
+Optional positive-marker exemption for `exclude_genes`: list genes that, when
+they are among this rule's matched genes (after its identity/coverage
+thresholds), waive the exclusion guard. Every entry must appear in `genes`
+(validated by `gside db check`).
+
+It lets a rule suppress a confounder unless a specific positive marker is
+present. The bundled Shigella species rules now use direct ShigaTyper
+O-antigen group markers instead of a lacY exclusion, so this field remains
+available for custom or near-relative rules that need a positive-marker
+exception.
+
 ### min_coverage
 
 Minimum query coverage percentage for a gene to count toward this rule
@@ -119,13 +134,17 @@ rules that omit them use 90 / 60. The global `_MIN_IDENTITY` (85) and
 `priority_over` is supported by the engine (a matching priority species
 suppresses non-priority ones). The four Shigella species rules
 (`Shigella_flexneri`, `Shigella_sonnei`, `Shigella_dysenteriae`,
-`Shigella_boydii`) use it with `priority_over: [Shigella, Escherichia_coli]`
-and `require: [uida, ipah]`: a species determinant (e.g. `rfc`, `wbgZ`,
-`sb1_wzx`) upgrades the genus signature — and the O-antigen determinants
-alone can never fire the species call without the uidA+ipaH anchors — while
-the plain `uidA+ipaH` signature stays at the `Shigella` genus and every
-Shigella rule is lacY-negative (`exclude_genes: [lacy]`) so EIEC never fires
-a Shigella call.
+`Shigella_boydii`) use it with `priority_over: [Shigella, Escherichia_coli]`,
+require the `ipaH` anchor, and match a minimal complement of ShigaTyper group
+markers (`Sf6_wzx` + rfc/rfbE/rfbI; `Ss_methylase`/`cadA` + `wbgZ`/pseudouridine
+kinase; Sd wzx/wzy + `Sd1_rfp`/`rfpB`; Sb wzx/wzy + `heparinase`) at 80%
+identity / 50% coverage (sonnei uses 85% for its 3-marker quorum). Serotype
+sub-rules and POAC markers remain in gspec `shi_sero`; gside only carries the
+group-level gaps. The plain `uidA+ipaH` signature stays at the `Shigella`
+genus. Species-level O-antigen rules do not exclude lacY, so naturally
+lacY-positive serotypes (such as *S. boydii* 9/15) resolve to their species
+just as in gspec `shi_sero`; the genus fallback keeps `exclude_genes: [lacy]`
+so EIEC without a group marker stays *E. coli*.
 
 ## CPIN coverage block
 
@@ -312,7 +331,9 @@ in a fixed order:
 3. **Exclusion guards** — `exclude_genes` suppresses a rule when a
    cross-reactive gene is detected at the global floor, even if the rule's
    own markers pass (e.g. *Campylobacter coli* is suppressed by hipo/cadf;
-   every Shigella species rule is lacY-negative, so EIEC stays *E. coli*).
+   the `Shigella` genus fallback is lacY-negative, so EIEC without an
+   O-antigen group marker stays *E. coli*). `exclude_genes_unless` can waive
+   that guard when one of its listed positive markers also matches.
 4. **Priority** — when a candidate rule declares `priority_over`, it wins
    over the listed species regardless of score (*B. mallei* BimA(Bm) over
    *B. pseudomallei*; Shigella species over Shigella/*E. coli*;

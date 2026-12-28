@@ -171,6 +171,88 @@ class TestSpeciesMarker:
         r = identify_multigene(str(reporters)).to_dict()
         assert r["species"] == "Unknown"
 
+    def test_shigella_boydii_9_lacy_positive_still_calls_boydii(self, tmp_path):
+        """lacY+ is normal for S. boydii 9/15 (ShigaTyper exemption); the
+        Sb9 marker must override the EIEC exclusion guard."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        genes = ("uida", "ipah", "lacy", "sb9_wzx", "sb9_wzy")
+        q = tmp_path / "sb9_lacy.fna"
+        q.write_text(
+            "".join(
+                f">{gene}_q\n{_gene_seq(f'gside|db=species_markers_v2|gene={gene}|acc=')}\n"
+                for gene in genes
+            )
+        )
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella_boydii"
+        assert {m["gene"] for m in r["detected_markers"]} >= set(genes)
+
+    def test_shigella_flexneri_6_calls_flexneri(self, tmp_path):
+        """S. flexneri 6 uses its own Sf6 O-antigen markers (no shared Sf wzy)."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        genes = ("ipah", "sf6_wzx")
+        q = tmp_path / "sf6.fna"
+        q.write_text(
+            "".join(
+                f">{gene}_q\n{_gene_seq(f'gside|db=species_markers_v2|gene={gene}|acc=')}\n"
+                for gene in genes
+            )
+        )
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella_flexneri"
+
+    def test_shigella_sonnei_form_ii_calls_sonnei(self, tmp_path):
+        """Form II has no O-antigen; Ss_methylase + cadA still resolves sonnei."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        genes = ("ipah", "ss_methylase", "cada")
+        q = tmp_path / "sonnei_form_ii.fna"
+        q.write_text(
+            "".join(
+                f">{gene}_q\n{_gene_seq(f'gside|db=species_markers_v2|gene={gene}|acc=')}\n"
+                for gene in genes
+            )
+        )
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella_sonnei"
+
+    def test_shigella_dysenteriae_7_calls_dysenteriae(self, tmp_path):
+        """Sd7 wzx/wzy are part of the ShigaTyper group panel."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        genes = ("ipah", "sd7_wzx")
+        q = tmp_path / "sd7.fna"
+        q.write_text(
+            "".join(
+                f">{gene}_q\n{_gene_seq(f'gside|db=species_markers_v2|gene={gene}|acc=')}\n"
+                for gene in genes
+            )
+        )
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella_dysenteriae"
+
+    def test_shigella_boydii_uses_heparinase_fallback(self, tmp_path):
+        """Heparinase is the S. boydii 20 group marker when Sb1_wzx is partial."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        genes = ("ipah", "heparinase")
+        q = tmp_path / "sb20.fna"
+        q.write_text(
+            "".join(
+                f">{gene}_q\n{_gene_seq(f'gside|db=species_markers_v2|gene={gene}|acc=')}\n"
+                for gene in genes
+            )
+        )
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella_boydii"
+
     def test_shigella_genus_call_points_to_gspec(self, tmp_path):
         """uidA+ipaH (lacY-negative) reports genus Shigella with a gspec note."""
         from gside.analysis.multigene_identifier import identify_multigene

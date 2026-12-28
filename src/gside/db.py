@@ -173,15 +173,29 @@ def ensure_db_root(root: Path | str | None = None) -> Path:
     return target
 
 
+def _seed_needs_refresh(source: Path, target: Path) -> bool:
+    """True when any bundled seed file is missing or differs in *target*."""
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        dest = target / path.relative_to(source)
+        if not dest.is_file() or dest.read_bytes() != path.read_bytes():
+            return True
+    return False
+
+
 def ensure_marker_seed(root: Path | str | None = None) -> list[str]:
-    """Copy the wheel-bundled ``D1_marker`` databases into *root* when missing.
+    """Materialize or refresh the wheel-bundled ``D1_marker`` databases in *root*.
 
     Fresh installs resolve the root to the user's XDG data dir, which starts
     empty; the wheel ships the marker tier as a seed so marker mode (and the
     gseek's first-use index build, which needs a writable cache directory) works before
-    any ``gside db setup``. Returns the database names it copied. Best-effort:
-    copy failures are swallowed — a read-only root only loses seeding, the
-    command itself keeps reporting whatever is actually on disk.
+    any ``gside db setup``. Existing managed copies are refreshed when a
+    bundled file went missing or changed (e.g. after an upgrade), while
+    matching copies are left untouched. Returns the database names copied or
+    refreshed. Best-effort: copy failures are swallowed — a read-only root only
+    loses seeding, the command itself keeps reporting whatever is actually on
+    disk.
     """
     target_root = (SPECIES_DB_DIR if root is None else Path(root)).expanduser()
     bundled = BUNDLED_DB_ROOT / "D1_marker"
@@ -193,6 +207,24 @@ def ensure_marker_seed(root: Path | str | None = None) -> list[str]:
             continue
         target = target_root / "D1_marker" / bundled_db.name
         if target.exists():
+            if not target.is_dir():
+                continue
+            try:
+                needs_refresh = _seed_needs_refresh(bundled_db, target)
+            except OSError:
+                needs_refresh = True
+            if not needs_refresh:
+                continue
+            try:
+                for source in bundled_db.rglob("*"):
+                    if not source.is_file():
+                        continue
+                    dest = target / source.relative_to(bundled_db)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, dest)
+            except OSError:
+                continue
+            materialized.append(bundled_db.name)
             continue
         try:
             ensure_db_root(target_root)
