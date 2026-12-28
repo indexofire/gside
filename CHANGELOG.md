@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-28
+
 ### Added
 
 - `gside db add -t <layer> -i <dir> -n <name> [--force] [-f json]`: validate

@@ -38,7 +38,7 @@ If you installed gside from PyPI and keep the binaries elsewhere, point
 ## 3. Verify
 
 ```bash
-gside -V              # gside, version 0.2.6
+gside -V              # gside, version 0.2.7
 gside db list         # marker (D1_marker) must be ✅
 ```
 
