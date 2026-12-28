@@ -18,7 +18,8 @@ gside 是物种鉴定引擎：每条参考均锚定可核查的 NCBI/RefSeq acce
 （`Sf6_wzx`、`Ss_methylase`/`cadA`、`Sb13`/`Sb16` wzx/`heparinase`、
 `Sd5`/`Sd7`/`Sd11` wzx 与分裂 `ipaH` 片段）时报告种名（`Shigella_flexneri`、
 `Shigella_sonnei`、`Shigella_dysenteriae`、`Shigella_boydii`）；否则回退属级
-`Shigella`（uidA+ipaH、lacY 阴性），并在 notes 中注明血清型分型交给 gspec。
+`Shigella`（ipaH 阳性、lacY 阴性；不要求 uidA），并在 notes 中注明血清型分型
+交给 gspec。
 血清型子规则/POAC 标记仍留在 gspec `shi_sero`，两者互补而非重复。种级
 O-抗原规则不排除 lacY，以匹配 gspec 对天然 lacY 阳性血清型（如鲍氏 9/15 型）
 的判定；lacY 仅守卫属级回退，使无群级标记的 EIEC 仍归大肠杆菌。
@@ -385,7 +386,7 @@ O-抗原规则不排除 lacY，以匹配 gspec 对天然 lacY 阳性血清型（
 | *Shigella sonnei* | `ipah`, `ss_methylase`, `cada`, `wbgz`, `sonnei_psuk` | 3 | 85% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
 | *Shigella dysenteriae* | `ipah`, `sd1-4/6/8-10/12-15` + provisional `wzx`/`wzy`, `sd5_wzx`, `sd7_wzx`, `sd11_wzx`, `sd1_rfp`, `rfpb` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
 | *Shigella boydii* | `ipah`, `sb1-12/14-19` + provisional `wzx`/`wzy`, `sb13_wzx`, `sb16_wzx`, `heparinase` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
-| *Shigella* | `uida`, `ipah` | 2 | 80% | exclude `lacy`; coverage 50%; priority over *Escherichia coli* |
+| *Shigella* | `ipah` | 1 | 80% | require `ipah`; exclude `lacy`; coverage 50%; priority over *Escherichia coli* |
 | *Campylobacter jejuni* | `mapa`, `hipo`, `cadf` | 2 | 90% | — |
 | *Campylobacter coli* | `ceue` | 1 | 85% | exclude `hipo`, `cadf` |
 | *Mycobacterium tuberculosis* | `is6110`, `is1081` | 1 | 96% | — |

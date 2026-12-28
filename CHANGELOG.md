@@ -20,6 +20,11 @@
 
 ### Fixed
 
+- *Shigella* genus fallback now requires only the `ipaH` anchor (80/50,
+  `exclude_genes: [lacy]`); `uidA` is no longer required, matching gspec's
+  `ipaH_c` control gate so ipaH+/lacY− genomes without an O-antigen group
+  marker report `Shigella` instead of `Unknown`.
+
 - *Shigella boydii* serotypes 9/15 are naturally lacY-positive and were
   misreported as `Escherichia_coli` by the marker layer (e.g. GCA_002950135).
   Added rule-level `exclude_genes_unless`: `Sb9_wzx`/`Sb15_wzx` waive the lacY

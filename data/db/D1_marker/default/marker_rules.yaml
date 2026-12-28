@@ -573,17 +573,19 @@ rules:
     weak shared cadA/sonnei_psuk hits from outscoring a dysenteriae call.
 - species: Shigella
   genes:
-  - uida
   - ipah
-  min_hits: 2
+  require:
+  - ipah
+  min_hits: 1
   min_identity: 80
   min_coverage: 50
   exclude_genes: [lacy]
   priority_over:
   - Escherichia_coli
   note: >-
-    Shigella genus fallback (uidA+ipaH, lacY-negative). The four species rules add only the
-    minimal ShigaTyper group markers gside lacked; serotyping belongs to gspec.
+    Shigella genus fallback: ipaH-positive and lacY-negative (uidA is not required, matching
+    the gspec ipaH_c control gate). The four species rules add only the minimal ShigaTyper
+    group markers gside lacked; serotyping belongs to gspec.
 - species: Campylobacter_jejuni
   genes:
   - mapa

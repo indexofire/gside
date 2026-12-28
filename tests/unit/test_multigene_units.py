@@ -600,6 +600,8 @@ class TestRuleDesign:
         # Genus signature alone stays at genus level; a ShigaTyper species
         # group determinant upgrades the call via priority_over.
         assert _pick("uida", "ipah") == "Shigella"
+        assert _pick("ipah") == "Shigella"  # uidA not required for genus fallback
+        assert _pick("ipah", "lacy") == "Unknown"  # EIEC guard still needs no lacY
         assert _pick("uida", "ipah", "rfc") == "Shigella_flexneri"
         assert _pick("uida", "ipah", "sb1_wzx") == "Shigella_boydii"
         assert _pick("ipah", "sf6_wzx") == "Shigella_flexneri"
@@ -656,7 +658,13 @@ class TestRuleDesign:
         assert {"sd5_wzx", "sd7_wzx", "sd11_wzx"} <= set(rules["Shigella_dysenteriae"]["genes"])
         for marker in ("sf_wzx", "sf_wzy", "sf6_wzy", "ss_wzx", "ss_wzy", "sb13_wzy", "wbam"):
             assert all(marker not in rule["genes"] for rule in rules.values())
-        assert "lacy" in [gene.lower() for gene in rules["Shigella"].get("exclude_genes", [])]
+        genus = rules["Shigella"]
+        assert genus["genes"] == ["ipah"]
+        assert genus["require"] == ["ipah"]
+        assert genus["min_hits"] == 1
+        assert genus["min_identity"] == 80
+        assert genus["min_coverage"] == 50
+        assert "lacy" in [gene.lower() for gene in genus.get("exclude_genes", [])]
 
     def test_shigella_call_notes_point_to_gspec(self, monkeypatch, tmp_path):
         monkeypatch.setattr(

@@ -115,7 +115,7 @@ rules:
 `Ss_methylase`/`cadA` + `wbgZ`/假尿苷激酶；Sd wzx/wzy + `Sd1_rfp`/`rfpB`；
 Sb wzx/wzy + `heparinase`），阈值 80% 一致性 / 50% 覆盖率（sonnei 的三标记
 法定数使用 85%）。血清型子规则与 POAC 标记仍留在 gspec `shi_sero`，gside
-只维护群级缺口。单纯的 `uidA+ipaH` 仍停留在 `Shigella`
+只维护群级缺口。单纯的 `ipaH`（lacY 阴性，不要求 uidA）回退到 `Shigella`
 属级。种级 O-抗原规则不排除 lacY，因此天然 lacY 阳性血清型（如鲍氏 9/15 型）
 会像 gspec `shi_sero` 一样判到种；属级回退保留 `exclude_genes: [lacy]`，使无群级
 标记的 EIEC 仍归大肠杆菌。

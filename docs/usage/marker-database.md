@@ -23,7 +23,8 @@ gside reports a species (`Shigella_flexneri`, `Shigella_sonnei`,
 ShigaTyper group markers (`Sf6_wzx`, `Ss_methylase`/`cadA`,
 `Sb13`/`Sb16` wzx/`heparinase`, `Sd5`/`Sd7`/`Sd11` wzx, and the split `ipaH`
 fragments) anchored by `ipaH`; otherwise it falls back to the `Shigella` genus
-(uidA+ipaH, lacY-negative) and points at gspec for serotype typing. Serotype
+(ipaH-positive, lacY-negative; uidA is not required) and points at gspec for
+serotype typing. Serotype
 sub-rules/POAC markers stay in gspec `shi_sero`, so the two databases are
 complementary rather than duplicate. Species-level O-antigen rules do not
 exclude lacY, matching gspec's resolution for naturally lacY-positive serotypes
@@ -402,7 +403,7 @@ against ANI methods.
 | *Shigella sonnei* | `ipah`, `ss_methylase`, `cada`, `wbgz`, `sonnei_psuk` | 3 | 85% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
 | *Shigella dysenteriae* | `ipah`, `sd1-4/6/8-10/12-15` + provisional `wzx`/`wzy`, `sd5_wzx`, `sd7_wzx`, `sd11_wzx`, `sd1_rfp`, `rfpb` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
 | *Shigella boydii* | `ipah`, `sb1-12/14-19` + provisional `wzx`/`wzy`, `sb13_wzx`, `sb16_wzx`, `heparinase` | 2 | 80% | require `ipah`; coverage 50%; priority over *Shigella*, *Escherichia coli* |
-| *Shigella* | `uida`, `ipah` | 2 | 80% | exclude `lacy`; coverage 50%; priority over *Escherichia coli* |
+| *Shigella* | `ipah` | 1 | 80% | require `ipah`; exclude `lacy`; coverage 50%; priority over *Escherichia coli* |
 | *Campylobacter jejuni* | `mapa`, `hipo`, `cadf` | 2 | 90% | — |
 | *Campylobacter coli* | `ceue` | 1 | 85% | exclude `hipo`, `cadf` |
 | *Mycobacterium tuberculosis* | `is6110`, `is1081` | 1 | 96% | — |

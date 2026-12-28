@@ -140,8 +140,8 @@ markers (`Sf6_wzx` + rfc/rfbE/rfbI; `Ss_methylase`/`cadA` + `wbgZ`/pseudouridine
 kinase; Sd wzx/wzy + `Sd1_rfp`/`rfpB`; Sb wzx/wzy + `heparinase`) at 80%
 identity / 50% coverage (sonnei uses 85% for its 3-marker quorum). Serotype
 sub-rules and POAC markers remain in gspec `shi_sero`; gside only carries the
-group-level gaps. The plain `uidA+ipaH` signature stays at the `Shigella`
-genus. Species-level O-antigen rules do not exclude lacY, so naturally
+group-level gaps. The plain `ipaH` signature (lacY-negative, uidA optional)
+falls back to the `Shigella` genus. Species-level O-antigen rules do not exclude lacY, so naturally
 lacY-positive serotypes (such as *S. boydii* 9/15) resolve to their species
 just as in gspec `shi_sero`; the genus fallback keeps `exclude_genes: [lacy]`
 so EIEC without a group marker stays *E. coli*.

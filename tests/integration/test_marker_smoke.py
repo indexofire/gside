@@ -266,6 +266,17 @@ class TestSpeciesMarker:
         assert r["confidence"] == "high"
         assert any("gspec" in note.lower() for note in r["notes"])
 
+    def test_shigella_ipaH_only_falls_back_to_genus(self, tmp_path):
+        """ipaH alone (lacY-negative, no O-antigen marker) reports genus Shigella."""
+        from gside.analysis.multigene_identifier import identify_multigene
+
+        q = tmp_path / "shigella_generic.fna"
+        q.write_text(f">ipah_q\n{_gene_seq('gside|db=species_markers_v2|gene=ipah|acc=')}\n")
+        marker_db = _REPO / "data" / "db" / "D1_marker" / "default"
+        r = identify_multigene(str(q), marker_db=marker_db).to_dict()
+        assert r["species"] == "Shigella"
+        assert any("gspec" in note.lower() for note in r["notes"])
+
     def test_lipl32_calls_pathogenic_leptospira_group(self, tmp_path):
         """lipl32 reports the pathogenic group; species typing is MLST."""
         from gside.analysis.multigene_identifier import identify_multigene
